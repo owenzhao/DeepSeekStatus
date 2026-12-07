@@ -604,11 +604,13 @@ func renderBalanceCards() {
                     .background(Color(nsColor: .windowBackgroundColor)),
                  width: 320, scheme: .dark, name: "balance-both-dark")
 
-    // 阿里云卡：三种状态（没填 AccessKey / 查到了余额 / 签名对不上）。
+    // 阿里云卡：四种状态（没填 AccessKey / 查到了余额 / 签名对不上 / 开关关着）。
     let aliyunCases: [(String, AliyunBalanceStore)] = [
-        ("balance-aliyun-no-key", .preview(state: .noCredentials, hasCredentials: false)),
-        ("balance-aliyun-loaded", .preview(state: .loaded(.sample))),
-        ("balance-aliyun-failed", .preview(state: .failed(.invalidCredentials), hasCredentials: true)),
+        ("balance-aliyun-no-key", .preview(enabled: true, state: .noCredentials, hasCredentials: false)),
+        ("balance-aliyun-loaded", .preview(enabled: true, state: .loaded(.sample))),
+        ("balance-aliyun-failed", .preview(enabled: true, state: .failed(.invalidCredentials),
+                                          hasCredentials: true)),
+        ("balance-aliyun-off", .preview(enabled: false, state: .loaded(.sample), hasCredentials: true)),
     ]
     for (name, aliyun) in aliyunCases {
         renderHosted(AccountSection(store: .preview(), lithos: .preview(), aliyun: aliyun,
@@ -619,7 +621,7 @@ func renderBalanceCards() {
     }
 
     // AccessKey 编辑器：两个输入框一起摆出来，看看排版。
-    let aliyunEditor = AliyunBalanceStore.preview(state: .loaded(.sample))
+    let aliyunEditor = AliyunBalanceStore.preview(enabled: true, state: .loaded(.sample))
     aliyunEditor.isEditingCredentials = true
     aliyunEditor.accessKeyIDDraft = "LTAI5tExampleAccessKeyID"
     aliyunEditor.accessKeySecretDraft = "example-secret"

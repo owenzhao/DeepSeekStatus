@@ -18,6 +18,23 @@
         }
       }
     },
+    "aliyun.balance.disabled" : {
+      "comment" : "Aliyun card: shown while the provider's switch is off, so nothing is queried.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn the switch on to check your balance."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开开关即可查询余额。"
+          }
+        }
+      }
+    },
     "aliyun.balance.hint" : {
       "comment" : "Aliyun card: shown while no AccessKey has been saved.",
       "localizations" : {

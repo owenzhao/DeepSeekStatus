@@ -87,7 +87,7 @@ struct AccountSection: View {
 
             if showsAliyun {
                 ProviderCard(name: "Aliyun Cloud") {
-                    aliyunCredentialLink(aliyunCredentialLinkTitle)
+                    aliyunToggle
                 } content: {
                     aliyunDetail
                 } rates: {
@@ -111,7 +111,7 @@ struct AccountSection: View {
             if store.isEditingKey {
                 // 编辑中不摆刷新入口，避免和编辑器里的「保存 / 取消」混在一起。
                 EmptyView()
-            } else if store.hasKey || lithos.enabled || aliyun.hasCredentials {
+            } else if store.hasKey || lithos.enabled || aliyunIsQuerying {
                 if let lastRefreshed = commonRefreshTime {
                     Text(refreshedLabel(lastRefreshed))
                         .font(BalanceCardStyle.metaFont)
@@ -124,11 +124,14 @@ struct AccountSection: View {
         }
     }
 
+    /// 阿里云现在会不会去查余额：开关开着、而且已经存了 AccessKey。
+    private var aliyunIsQuerying: Bool { aliyun.enabled && aliyun.hasCredentials }
+
     private var refreshButton: some View {
         Button {
             store.refresh()
             if lithos.enabled { lithos.refresh() }
-            if aliyun.hasCredentials { aliyun.refresh() }
+            if aliyunIsQuerying { aliyun.refresh() }
         } label: {
             HStack(spacing: 3) {
                 if store.isRefreshing {
@@ -147,7 +150,7 @@ struct AccountSection: View {
         .font(BalanceCardStyle.actionFont)
         .disabled(store.isRefreshing
                   || (lithos.enabled && lithos.isRefreshing)
-                  || (aliyun.hasCredentials && aliyun.isRefreshing))
+                  || (aliyunIsQuerying && aliyun.isRefreshing))
     }
 
     /// 几家共用的刷新时间：谁最近刷新过，就显示谁的时间。
@@ -164,7 +167,7 @@ struct AccountSection: View {
             times.append(lithosTime)
         }
         // 阿里云没填 AccessKey：没有东西可刷，不参与计算。
-        if aliyun.hasCredentials {
+        if aliyunIsQuerying {
             guard let aliyunTime = aliyun.lastRefreshed else { return nil }
             times.append(aliyunTime)
         }
@@ -383,32 +386,51 @@ struct AccountSection: View {
 
     // MARK: - 阿里云卡片
 
-    /// 阿里云这张卡一直都在。
+    /// 阿里云这张卡一直都在，开关管的是「要不要去查」。
     ///
-    /// 它不需要网页登录，填了 AccessKey 才会发请求，所以没必要再给一个开关去「打开」它——
-    /// 开关藏在「关掉就消失」的卡片里，等于没有入口（用户根本找不到开关）。
+    /// 形状照着 LithosAI 那张卡来：标题行放开关，金额行左边是余额、右边是操作入口。
+    /// 以前把开关藏在「关掉就整张卡消失」的卡片里，等于没有入口（用户根本找不到开关）。
     private var showsAliyun: Bool { true }
 
-    /// 名称行右端那个链接的文案：还没填过是「添加」，填过就是「Access Key」。
-    private var aliyunCredentialLinkTitle: String {
-        aliyun.hasCredentials
-            ? String(localized: "aliyun.key.manage", defaultValue: "Access Key")
-            : String(localized: "aliyun.key.enter", defaultValue: "Add Access Key")
+    private var aliyunToggle: some View {
+        Toggle(isOn: Binding(get: { aliyun.enabled }, set: { aliyun.setEnabled($0) })) {
+            // 名称已经在卡片标题里了，开关自己不带文案。
+            Text(verbatim: "Aliyun Cloud")
+        }
+        .labelsHidden()
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .accessibilityLabel(Text(verbatim: "Aliyun Cloud"))
     }
 
     @ViewBuilder
     private var aliyunDetail: some View {
         if aliyun.isEditingCredentials {
             aliyunCredentialEditor
+        } else if !aliyun.enabled {
+            // 开关关着：不查余额，卡片只说明这一点（和 LithosAI 卡同一个形状）。
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(String(localized: "aliyun.balance.disabled",
+                            defaultValue: "Turn the switch on to check your balance."))
+                    .font(BalanceCardStyle.messageFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 switch aliyun.state {
                 case .noCredentials:
-                    Text(String(localized: "aliyun.balance.hint",
-                                defaultValue: "Add an AccessKey to see your balance here."))
-                        .font(BalanceCardStyle.messageFont)
-                        .foregroundStyle(WhaleTheme.labelTint)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(String(localized: "aliyun.balance.hint",
+                                    defaultValue: "Add an AccessKey to see your balance here."))
+                            .font(BalanceCardStyle.messageFont)
+                            .foregroundStyle(WhaleTheme.labelTint)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        aliyunCredentialLink(String(localized: "aliyun.key.enter", defaultValue: "Add Access Key"))
+                    }
 
                 case .loading:
                     HStack(spacing: 5) {
@@ -422,10 +444,14 @@ struct AccountSection: View {
                     }
 
                 case .loaded(let balance):
-                    Text(verbatim: balance.amount(balance.availableAmount))
-                        .font(BalanceCardStyle.amountFont)
-                        .foregroundStyle(WhaleTheme.contentTint)
-                        .monospacedDigit()
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: balance.amount(balance.availableAmount))
+                            .font(BalanceCardStyle.amountFont)
+                            .foregroundStyle(WhaleTheme.contentTint)
+                            .monospacedDigit()
+                        Spacer(minLength: 0)
+                        aliyunCredentialLink(String(localized: "aliyun.key.manage", defaultValue: "Access Key"))
+                    }
                     if let caption = aliyunCaption(balance) {
                         Text(verbatim: caption)
                             .font(BalanceCardStyle.captionFont)

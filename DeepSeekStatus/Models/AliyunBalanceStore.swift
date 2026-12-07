@@ -8,8 +8,8 @@ import Security
 /// 差别是这里要两样东西（AccessKey ID + Secret），所以编辑器有两个输入框；
 /// Secret 只存在钥匙串里，界面上的输入框是密码框。
 ///
-/// 卡片一直都在（不像 LithosAI 那样开关一关就整张消失）：阿里云不需要网页登录，
-/// 没填 AccessKey 就只是不发请求，不需要再给用户一个开关去「打开」这个功能。
+/// 卡片一直都在，开关管的是「要不要去查」——和 LithosAI 那张卡一个意思：
+/// 关掉只是不再发请求，AccessKey 还在钥匙串里，随时能再打开。
 @MainActor
 final class AliyunBalanceStore: ObservableObject {
 
@@ -27,6 +27,12 @@ final class AliyunBalanceStore: ObservableObject {
 
     /// 自动刷新间隔。
     static let refreshInterval: TimeInterval = 5 * 60
+
+    private static let enabledKey = "aliyunBalanceEnabled"
+
+    /// 要不要去查阿里云的余额。默认开：没有 AccessKey 时本来一个请求都不会发，
+    /// 开着不花钱；关掉就只停查询，钥匙串里的 AccessKey 原样留着。
+    @Published private(set) var enabled: Bool
 
     @Published private(set) var state: State = .noCredentials
     /// 是否已经保存过 AccessKey。决定卡片上摆的是「添加」还是「Access Key」。
@@ -55,13 +61,18 @@ final class AliyunBalanceStore: ObservableObject {
 
     init(client: AliyunBalanceClient = AliyunBalanceClient()) {
         self.client = client
+        // 这个键以前是「卡片显示与否」，那时默认关；现在只是「要不要查」，
+        // 没存过就按开处理（用户填了 AccessKey 却不查，是更糟的默认）。
+        self.enabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
     }
 
     /// 预览 / 离屏渲染专用：不读钥匙串、不联网，直接摆出一个状态。
-    static func preview(state: State = .noCredentials,
+    static func preview(enabled: Bool = true,
+                        state: State = .noCredentials,
                         hasCredentials: Bool? = nil,
                         lastRefreshed: Date? = Date()) -> AliyunBalanceStore {
         let store = AliyunBalanceStore()
+        store.enabled = enabled
         store.state = state
         if let hasCredentials {
             store.hasCredentials = hasCredentials
@@ -83,7 +94,6 @@ final class AliyunBalanceStore: ObservableObject {
     /// 读取钥匙串、立刻刷新一次，并开始定时刷新。重复调用是安全的。
     func start() {
         guard timer == nil else { return }
-        // 没填 AccessKey 就不查：没有凭据，也没有请求。
         reloadCredentials()
 
         let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
@@ -103,16 +113,33 @@ final class AliyunBalanceStore: ObservableObject {
         if hasCredentials { refresh() }
     }
 
+    // MARK: - 开关
+
+    /// 打开 / 关闭查询。关掉只是不再发请求，AccessKey 仍留在钥匙串里。
+    func setEnabled(_ value: Bool) {
+        guard enabled != value else { return }
+        enabled = value
+        UserDefaults.standard.set(value, forKey: Self.enabledKey)
+        if value {
+            // 打开就查一次，省得还要再点「刷新」。
+            refresh()
+        } else {
+            // 作废还在飞的请求，别让它把结果写回来。
+            refreshToken += 1
+            isRefreshing = false
+        }
+    }
+
     // MARK: - 刷新
 
-    /// 手动 / 定时刷新。没 AccessKey、或者已经有一次请求在飞时直接跳过。
+    /// 手动 / 定时刷新。开关关着、没 AccessKey、或者已经有一次请求在飞时直接跳过。
     func refresh() {
         startRefresh(force: false)
     }
 
     /// 数据已经过期时才刷新（面板打开、App 回到前台、从睡眠唤醒时调用）。
     func refreshIfNeeded() {
-        guard hasCredentials, !isRefreshing else { return }
+        guard enabled, hasCredentials, !isRefreshing else { return }
         guard let lastRefreshed else {
             refresh()
             return
@@ -124,6 +151,7 @@ final class AliyunBalanceStore: ObservableObject {
 
     /// `force` 为 true 时会作废正在飞的那次请求（换了 AccessKey 必须立刻用新 Key 验证）。
     private func startRefresh(force: Bool) {
+        guard enabled else { return }
         guard let credentials else {
             state = .noCredentials
             return

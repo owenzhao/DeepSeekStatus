@@ -165,7 +165,7 @@ menu bar extras.
 | **Right-click** the whale | Quick menu: preview peak, preview off-peak, follow live time, show countdown in the menu bar, quit |
 | **Account balance** | The DeepSeek card appears in the panel once an API key is saved. **Refresh** queries every enabled provider immediately; the time of the last successful refresh sits next to the button |
 | **LithosAI card** | The card is always there; its switch decides whether the app checks the balance. With a session, the card shows the prepaid balance, **Sign out** and one price line per model it sells — its cheapest tier and advertised speed. Hover a line to see every tier of that model in a floating bubble. Turning the switch off stops the queries — the WebKit session is kept, so turning it back on does not ask you to sign in again. **Sign out** clears this app’s WebView website data, including OAuth sign-in cookies |
-| **Aliyun Cloud card** | Always there. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one). The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
+| **Aliyun Cloud card** | The card is always there; its switch decides whether the app checks the balance. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one). The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
 | **Enter / Change API Key** | Opens the key field in the panel. The key is stored in the macOS Keychain; **Remove** deletes it |
 | **Preview** picker in the panel | Force the app to *display* peak or off-peak so you can see both looks at any time. It only changes what is drawn, never the real pricing |
 | **Show countdown in the menu bar** | Adds an `HH:MM:SS` countdown next to the whale (off by default) |
@@ -182,8 +182,9 @@ The panel contains one card per provider, so everything about a provider sits in
   sells (Kimi K3, DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash): the cheapest tier on sale with its
   advertised speed, with the rest of that model's tiers in a hover bubble. All of it is a
   limited-time offer. The card stays put with the switch off — it just stops asking;
-- **Aliyun Cloud** — your Alibaba Cloud account balance (available amount, plus the credit line when the
-  account has one) and the **AccessKey** editor. No key, no requests: the card just asks for one;
+- **Aliyun Cloud** — an on/off switch like LithosAI's, your Alibaba Cloud account balance (available
+  amount, plus the credit line when the account has one), and the **AccessKey** editor. No key, no
+  requests: the card just asks for one;
 - one shared **Refresh** button and the time of the last successful refresh, above the cards;
 - a monthly pricing calendar for planning ahead, switchable to a 7×24 weekly heat map;
 - the toggles above, a preview picker, and the update controls.

@@ -242,10 +242,15 @@ is `en`.
 - **Always visible**: every provider's card is part of the panel from the start — none of them may
   disappear, because a card that hides itself takes its own switch with it (the switch lived inside
   the card it hid, so once you turned it off there was no way back). A card's control now only
-  decides whether the app *queries* that provider: the LithosAI switch stops the balance checks
-  (the card stays, with a one-line note), and the Aliyun card asks for an AccessKey. Without an
-  AccessKey the app makes **no request at all**; **Remove** in the editor deletes the key and stops
-  the queries.
+  decides whether the app *queries* that provider, and the cards share one shape: the switch sits on
+  the title row, the amount on the left of the next row, the action on the right. The LithosAI
+  switch stops the balance checks (the card stays, with a one-line note); the Aliyun card asks for
+  an AccessKey and, without one, makes **no request at all**. **Remove** in the editor deletes the
+  key and stops the queries.
+- **The Aliyun switch defaults to on**: the key `aliyunBalanceEnabled` used to mean "show the card"
+  and defaulted to off. It now means "query Alibaba Cloud", and a missing key means on — a user who
+  saved an AccessKey and then finds no balance is worse off than one extra request that finds
+  nothing to send.
 
 ### 2.9 Auto-updates (Sparkle 2)
 `Support/Updater.swift` wraps Sparkle 2, added as a Swift Package
