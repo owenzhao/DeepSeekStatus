@@ -43,7 +43,7 @@ Cloud from an AccessKey — under one shared **Refresh**:
 | All three cards | Nothing yet, no requests |
 | :---: | :---: |
 | <img src="Preview/balance-both.png" width="330" alt="DeepSeek card with its period and balance, a LithosAI card with its balance and per-model prices, and the Aliyun Cloud card"> | <img src="Preview/balance-no-key.png" width="330" alt="Cards before an API key is entered"> |
-| *The DeepSeek card holds the period and balance; the LithosAI card holds its credits and one line per model — its cheapest tier's price and advertised speed, where `×1` is DeepSeek's peak price; the Aliyun Cloud card waits for an AccessKey.* | *No key saved means the app never asks for a balance.* |
+| *DeepSeek holds the period and balance; LithosAI its credits and one line per model — cheapest tier's price and speed; Aliyun Cloud waits for an AccessKey.* | *No key saved means the app never asks for a balance — every card sits idle until you add one: a DeepSeek API key, a LithosAI sign-in, or an Aliyun AccessKey.* |
 
 Each model only shows its cheapest tier, plus the single-user output speed the provider advertises.
 Hover a row and the rest of that model's tiers drop down in a bubble under it, always the same
@@ -52,28 +52,28 @@ direction, with the model name still visible above — nothing in the card moves
 | Hovering a model | Same card in dark mode |
 | :---: | :---: |
 | <img src="Preview/balance-both-hover.png" width="330" alt="LithosAI card with a bubble listing every Kimi K3 tier and its speed"> | <img src="Preview/balance-both-dark.png" width="330" alt="The same cards in dark mode"> |
-| *Hovering Kimi K3 lists its Base / Fast / Ultra tiers, each with its price and speed.* | *Same layout in dark mode.* |
+| *Hovering Kimi K3 lists its Base / Fast / Ultra tiers, each with its price and speed.* | *The same card in dark mode — the rows and the hover bubble keep their places.* |
 
 The key editor and a failed refresh, straight in the DeepSeek card:
 
 | Key editor | Refresh failed |
 | :---: | :---: |
 | <img src="Preview/balance-key-editor.png" width="330" alt="DeepSeek card with the API key field open"> | <img src="Preview/balance-failed.png" width="330" alt="DeepSeek card reporting a failed balance request"> |
-| *Enter, change or remove the key in place; it lives in the macOS Keychain.* | *An expired key offers **Change API Key** right where it failed.* |
+| *Enter, change or remove the key in place; it lives in the macOS Keychain, never in a plain-text file.* | *An expired key offers **Change API Key** right where it failed; a working key can be replaced too.* |
 
 The Aliyun Cloud card, with the AccessKey editor next to it:
 
 | Aliyun Cloud card | AccessKey editor |
 | :---: | :---: |
 | <img src="Preview/balance-aliyun-loaded.png" width="330" alt="Aliyun Cloud card showing the account balance"> | <img src="Preview/balance-aliyun.png" width="330" alt="Aliyun Cloud card with the AccessKey fields open"> |
-| *Your Alibaba Cloud account balance, queried with a RAM AccessKey.* | *ID and secret in place; both live in the macOS Keychain.* |
+| *Your Alibaba Cloud account balance, read with a RAM AccessKey through one signed request.* | *ID and secret in place; both live in the macOS Keychain, used only to sign the request.* |
 
 The schedule views:
 
 | Monthly calendar | Weekly hours |
 | :---: | :---: |
 | <img src="Preview/live-panel-calendar.png" width="330" alt="Panel showing the monthly pricing calendar"> | <img src="Preview/live-panel-week.png" width="330" alt="Panel showing the weekly pricing hours"> |
-| *Public holidays and all-day off-peak dates at a glance.* | *The familiar 7×24 peak and off-peak grid.* |
+| *Public holidays and all-day off-peak dates at a glance in the monthly calendar.* | *The familiar 7×24 grid of peak and off-peak hours, exactly as the rule defines it.* |
 
 Menu bar in both states and on different menu bar backgrounds:
 
