@@ -239,6 +239,7 @@ func renderPreviewSet() {
         let store = PricingStore(now: now, holidaySchedule: .bundled)
         store.previewPeriod = period
         renderNatural(PopoverView(store: store, onQuit: {}, balance: .preview(), lithosBalance: .preview(),
+                                  aliyunBalance: .preview(),
                                   fixedAquariumTime: aquariumTime)
                         .background(Color(nsColor: .windowBackgroundColor)),
                       width: 320, scale: 2,
@@ -251,6 +252,7 @@ func renderPreviewSet() {
         let store = PricingStore(now: now, holidaySchedule: .bundled)
         store.previewPeriod = .peak
         renderNatural(PopoverView(store: store, onQuit: {}, balance: balance, lithosBalance: .preview(),
+                                  aliyunBalance: .preview(),
                                   fixedAquariumTime: aquariumTime)
                         .background(Color(nsColor: .windowBackgroundColor)),
                       width: 320, scale: 2,
@@ -367,7 +369,8 @@ func measure() {
     for period in PricePeriod.allCases {
         let store = PricingStore(now: now, holidaySchedule: .bundled)
         store.previewPeriod = period
-        let hosting = NSHostingView(rootView: PopoverView(store: store, onQuit: {}, balance: .preview(), lithosBalance: .preview()))
+        let hosting = NSHostingView(rootView: PopoverView(store: store, onQuit: {}, balance: .preview(),
+                                                          lithosBalance: .preview(), aliyunBalance: .preview()))
         print("弹窗 \(period.title): \(hosting.fittingSize)")
     }
     let aquarium = NSHostingView(rootView: AquariumView(period: .peak, now: now))
@@ -572,9 +575,11 @@ func renderBalanceCards() {
             store.beginEditingKey()
             return store
         }(), .preview()),
+        // LithosAI 开关关着的样子：卡片还在，只是安静下来。
+        ("balance-lithos-off", .preview(), .preview(enabled: false, state: .signedOut)),
     ]
     for (name, balance, lithos) in cases {
-        renderHosted(AccountSection(store: balance, lithos: lithos,
+        renderHosted(AccountSection(store: balance, lithos: lithos, aliyun: .preview(),
                                    snapshot: PricingSnapshot(now: Date()), period: .peak)
                         .padding(15)
                         .background(Color(nsColor: .windowBackgroundColor)),
@@ -584,6 +589,7 @@ func renderBalanceCards() {
     // 鼠标停在 Kimi K3 那行时的样子：全部档位在泡泡里摊开，各自带速度。
     renderHosted(AccountSection(store: .preview(),
                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                               aliyun: .preview(),
                                snapshot: PricingSnapshot(now: Date()), period: .peak,
                                hoveredRate: "Kimi K3")
                     .padding(15)
@@ -592,10 +598,84 @@ func renderBalanceCards() {
 
     // 深色模式下再看一遍：卡片底色、分隔线都是按 primary 的透明度叠出来的，要确认还看得清。
     renderHosted(AccountSection(store: .preview(), lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                              aliyun: .preview(),
                               snapshot: PricingSnapshot(now: Date()), period: .peak)
                     .padding(15)
                     .background(Color(nsColor: .windowBackgroundColor)),
                  width: 320, scheme: .dark, name: "balance-both-dark")
+
+    // 阿里云卡：三种状态（没填 AccessKey / 查到了余额 / 签名对不上）。
+    let aliyunCases: [(String, AliyunBalanceStore)] = [
+        ("balance-aliyun-no-key", .preview(state: .noCredentials, hasCredentials: false)),
+        ("balance-aliyun-loaded", .preview(state: .loaded(.sample))),
+        ("balance-aliyun-failed", .preview(state: .failed(.invalidCredentials), hasCredentials: true)),
+    ]
+    for (name, aliyun) in aliyunCases {
+        renderHosted(AccountSection(store: .preview(), lithos: .preview(), aliyun: aliyun,
+                                    snapshot: PricingSnapshot(now: Date()), period: .peak)
+                         .padding(15)
+                         .background(Color(nsColor: .windowBackgroundColor)),
+                     width: 320, name: name)
+    }
+
+    // AccessKey 编辑器：两个输入框一起摆出来，看看排版。
+    let aliyunEditor = AliyunBalanceStore.preview(state: .loaded(.sample))
+    aliyunEditor.isEditingCredentials = true
+    aliyunEditor.accessKeyIDDraft = "LTAI5tExampleAccessKeyID"
+    aliyunEditor.accessKeySecretDraft = "example-secret"
+    renderHosted(AccountSection(store: .preview(), lithos: .preview(),
+                                aliyun: aliyunEditor,
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-aliyun")
+}
+
+// MARK: - 阿里云签名自检
+
+/// 核对 RPC 签名算得对不对。
+///
+/// 固定一组参数，签名必须和阿里云官方 SDK（`aliyun-python-sdk-core`）算出来的一致。
+/// 手写签名最容易错在「编码一次还是两次」「排序按编码前还是编码后」，这类错误不会报异常，
+/// 只会一直返回 `SignatureDoesNotMatch`，所以在这里钉死一个对照组。
+func checkAliyunSignature() {
+    let parameters: [String: String] = [
+        "AccessKeyId": "testid",
+        "Action": "QueryAccountBalance",
+        "Format": "JSON",
+        "SignatureMethod": "HMAC-SHA1",
+        "SignatureNonce": "3ee8c1b8-83d3-44af-a94f-4e0ad82fd6cf",
+        "SignatureVersion": "1.0",
+        "Timestamp": "2026-12-07T09:00:00Z",
+        "Version": "2017-12-14",
+    ]
+    // 官方 SDK 对同一组参数（同一组 AccessKey / Secret）算出的签名。
+    let expected = "opgKdzMEG8e1CWDdfIU+KnxvWOk="
+
+    let query = AliyunRPCSignature.canonicalizedQueryString(parameters)
+    let stringToSign = AliyunRPCSignature.stringToSign(method: "GET", query: query)
+    let signature = AliyunRPCSignature.signature(accessKeySecret: "testsecret", stringToSign: stringToSign)
+
+    var failures = 0
+
+    let sortedOK = query == query.split(separator: "&").sorted().joined(separator: "&")
+    print("\(sortedOK ? "✅" : "❌") 规范化请求串按参数名排序")
+    if !sortedOK { failures += 1 }
+
+    // 空格必须是 %20 而不是 +；「~」不编码；其余字符编码成大写十六进制。
+    let encoded = AliyunRPCSignature.percentEncode("a b~c*d/e")
+    let encodeOK = encoded == "a%20b~c%2Ad%2Fe"
+    print("\(encodeOK ? "✅" : "❌") RFC3986 编码（空格→%20、~ 不编码）= \(encoded)")
+    if !encodeOK { failures += 1 }
+
+    let signOK = signature == expected
+    print("\(signOK ? "✅" : "❌") 签名与官方 SDK 一致 = \(signature)")
+    if !signOK {
+        failures += 1
+        print("   期望 \(expected)")
+    }
+
+    print(failures == 0 ? "阿里云签名全部通过 ✅" : "阿里云签名失败 \(failures) 项 ❌")
 }
 
 // MARK: - 入口
@@ -614,6 +694,8 @@ MainActor.assumeIsolated {
         renderColorCandidates()
     case "balance":
         renderBalanceCards()
+    case "aliyun":
+        checkAliyunSignature()
     default:
         renderPreviewSet()
     }

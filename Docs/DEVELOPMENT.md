@@ -21,7 +21,13 @@ DeepSeekStatus/
 │   ├── Models/
 │   │   ├── PricePeriod.swift          # Schedule rules, next transition, formatting
 │   │   ├── HolidaySchedule.swift      # Apple ICS parsing + bundled holiday fallback
-│   │   └── PricingStore.swift         # 1 Hz state source + user defaults
+│   │   ├── PricingStore.swift         # 1 Hz state source + user defaults
+│   │   ├── DeepSeekBalance.swift      # DeepSeek balance model + client
+│   │   ├── AliyunBalance.swift        # Alibaba Cloud balance model + RPC signing client
+│   │   ├── AliyunBalanceStore.swift   # Alibaba Cloud balance state + AccessKey handling
+│   │   ├── KeychainStore.swift        # Keychain read/write + the DeepSeek API key
+│   │   ├── BalanceStore.swift         # DeepSeek balance state + refresh policy
+│   │   └── LithosBalanceStore.swift   # LithosAI balance state + WebKit sign-in
 │   ├── Support/
 │   │   ├── SVGPath.swift              # SVG path parser (incl. arcs → cubic Béziers)
 │   │   ├── WhaleTheme.swift           # Brand colors and the per-scene palettes
@@ -99,7 +105,7 @@ half of the content. Owning the window fixes that:
   behaviour without handing over control of the geometry.
 
 Panel width is `PopoverView.width` (320 pt). Since the account area became one card per provider,
-the monthly calendar selection measures 1112 pt and the weekly grid 957 pt; the existing
+the monthly calendar selection measures 1201 pt and the weekly grid 1046 pt; the existing
 `StatusPanelContent` scroll fallback keeps the panel usable on shorter screens.
 
 ### 2.3 Pricing model
@@ -202,8 +208,46 @@ is `en`.
 
 ---
 
-### 2.8 Auto-updates (Sparkle 2)
+### 2.8 Alibaba Cloud balance
 
+`Models/AliyunBalance.swift` + `Models/AliyunBalanceStore.swift` implement the **Aliyun Cloud** card:
+
+- **API**: `GET https://business.aliyuncs.com/?Action=QueryAccountBalance&Version=2017-12-14`
+  (BssOpenApi). It has no business parameters — the credentials are the only input, and the query is
+  free. The response carries `Data.AvailableAmount`, `Data.CreditAmount`,
+  `Data.MybankCreditAmount` and `Data.Currency`.
+- **Permission**: the RAM user behind the AccessKey needs `bss:DescribeAcccount` (or the managed
+  policy `AliyunBSSReadOnlyAccess`). Without it the API answers `NotAuthorized`, which the app maps
+  to its own "no permission" message — the key itself was accepted, so the signature is fine.
+- **No STS**: an STS credential (RAM role / temporary AccessKey) needs a `SecurityToken` parameter in
+  the signed request. The app does not send one, so only long-lived AccessKeys work.
+- **Signature**: Alibaba Cloud's RPC signature is implemented in `AliyunRPCSignature` rather than
+  pulled in as an SDK dependency:
+  1. all parameters (except `Signature`) are sorted by name;
+  2. each name and value is RFC3986-encoded (`A-Za-z0-9-_.~` stay, everything else becomes `%XY`
+     with **uppercase** hex, a space becomes `%20` and never `+`);
+  3. the canonical query string is **encoded a second time** to form the string to sign:
+     `GET&%2F&<encoded query>`;
+  4. `Signature = Base64(HMAC-SHA1(AccessKeySecret + "&", string to sign))`, and that value is
+     RFC3986-encoded again when it goes into the query.
+  Step 3 is the one that is easy to get wrong: skipping the second encoding does not raise an error,
+  it just earns a permanent `SignatureDoesNotMatch`. `./Tools/render-preview.sh aliyun` pins the
+  result against a value the official `aliyun-python-sdk-core` produces for the same parameters.
+- **Credentials**: the AccessKey ID and the secret are two Keychain entries under
+  `com.parussoft.DeepSeekStatus.aliyun` (`access-key-id`, `access-key-secret`). The secret is only
+  used to sign requests — it is never sent over the wire.
+- **State**: like the other two providers, `AliyunBalanceStore` is a `@MainActor`
+  `ObservableObject` with a 5-minute timer, a refresh on wake / app activation, and a
+  `refreshToken` so a reply that arrives after the credentials changed is discarded.
+- **Always visible**: every provider's card is part of the panel from the start — none of them may
+  disappear, because a card that hides itself takes its own switch with it (the switch lived inside
+  the card it hid, so once you turned it off there was no way back). A card's control now only
+  decides whether the app *queries* that provider: the LithosAI switch stops the balance checks
+  (the card stays, with a one-line note), and the Aliyun card asks for an AccessKey. Without an
+  AccessKey the app makes **no request at all**; **Remove** in the editor deletes the key and stops
+  the queries.
+
+### 2.9 Auto-updates (Sparkle 2)
 `Support/Updater.swift` wraps Sparkle 2, added as a Swift Package
 (`https://github.com/sparkle-project/Sparkle`, `upToNextMajorVersion` from 2.6.0). Because the app is
 an `LSUIElement` agent with no `MainMenu.xib`, the controller is created programmatically:
@@ -301,6 +345,7 @@ Renders the real SwiftUI views with `ImageRenderer`; no window, no screen record
 ./Tools/render-preview.sh measure      # print the natural size of each view
 ./Tools/render-preview.sh schedule     # pricing schedule self-check
 ./Tools/render-preview.sh rates        # provider price sheet self-check (fixed tiers stay fixed)
+./Tools/render-preview.sh aliyun       # Alibaba Cloud RPC signature self-check
 ./Tools/render-preview.sh candidates   # menu bar color candidate sheet
 ```
 
@@ -435,13 +480,20 @@ period multiplier was divided into the fixed tiers once, which doubled every Lit
 价目全部通过 ✅
 ```
 
+```
+✅ 规范化请求串按参数名排序
+✅ RFC3986 编码（空格→%20、~ 不编码）= a%20b~c%2Ad%2Fe
+✅ 签名与官方 SDK 一致 = opgKdzMEG8e1CWDdfIU+KnxvWOk=
+阿里云签名全部通过 ✅
+```
+
 A panel placement check on a 2560×1410 display, with the status item at `(1359, 1414, 46, 22)`:
 
 ```
-面板窗口=(1353.0, 292.0, 320.0, 1112.0)   ← centred under the icon and clamped into visibleFrame
+面板窗口=(1406.0, 228.0, 320.0, 1176.0)   ← centred under the icon and clamped into visibleFrame
 屏幕可见区域=(0.0, 0.0, 2560.0, 1410.0)
 面板是否完全在可见区域内=true
-最近 2 秒 SwiftUI 画布重绘 41 帧 ≈ 20.5 fps（只剩下已打开的面板水族箱）
+最近 2 秒 SwiftUI 画布重绘 30 帧 ≈ 15.0 fps（只剩下已打开的面板水族箱）
 ```
 
 With the panel closed, idle CPU is 0.0% and the menu bar icon does not repaint (two captures taken

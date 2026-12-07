@@ -64,6 +64,7 @@ struct StatusPanelContent: View {
     var onQuit: () -> Void
     @ObservedObject var balance: BalanceStore
     @ObservedObject var lithosBalance: LithosBalanceStore
+    @ObservedObject var aliyunBalance: AliyunBalanceStore
     var maxHeight: CGFloat?
     /// 面板当前是否真的显示在屏幕上。
     ///
@@ -82,6 +83,7 @@ struct StatusPanelContent: View {
                     onQuit: onQuit,
                     balance: balance,
                     lithosBalance: lithosBalance,
+                    aliyunBalance: aliyunBalance,
                     isVisible: visibility.isVisible,
                     fixedAquariumTime: fixedAquariumTime,
                     automaticallyChecksForUpdates: automaticallyChecksForUpdates,

@@ -11,6 +11,8 @@ struct PopoverView: View {
     /// 账户余额（含 API Key 的输入 / 更换）。由 AppDelegate 创建并统一驱动刷新。
     @ObservedObject var balance: BalanceStore
     @ObservedObject var lithosBalance: LithosBalanceStore
+    /// 阿里云账户余额（AccessKey + 余额）。
+    @ObservedObject var aliyunBalance: AliyunBalanceStore
     /// 面板是否显示在屏幕上；收起时水族箱会卸掉动画（详见 `AquariumView`）。
     var isVisible: Bool = true
     /// 固定水族箱的绘制时刻（离屏快照用；`nil` 表示播放动画）。
@@ -75,9 +77,10 @@ struct PopoverView: View {
     // MARK: - 账户（按服务商分卡，余额和价格都在各自卡里）
 
     /// DeepSeek 卡里放着时段、倍数、费率条和倒计时——这些全是 DeepSeek 自己的计费状态；
-    /// LithosAI 卡里是它的余额和三档报价。动画（水族箱）留在最上面，两家共用。
+    /// LithosAI 卡里是它的余额和三档报价。动画（水族箱）留在最上面，几家共用。
     private var accountSection: some View {
-        AccountSection(store: balance, lithos: lithosBalance, snapshot: snapshot, period: period)
+        AccountSection(store: balance, lithos: lithosBalance, aliyun: aliyunBalance,
+                       snapshot: snapshot, period: period)
     }
 
     // MARK: - 规则
@@ -234,11 +237,13 @@ struct PopoverView: View {
 }
 
 #Preview("弹窗 · 高峰") {
-    PopoverView(store: PricingStore(now: Date(), holidaySchedule: .bundled), onQuit: {}, balance: .preview(), lithosBalance: .preview())
+    PopoverView(store: PricingStore(now: Date(), holidaySchedule: .bundled), onQuit: {},
+                balance: .preview(), lithosBalance: .preview(), aliyunBalance: .preview())
 }
 
 #Preview("弹窗 · 空闲") {
     let store = PricingStore(now: Date(), holidaySchedule: .bundled)
     store.previewPeriod = .offPeak
-    return PopoverView(store: store, onQuit: {}, balance: .preview(), lithosBalance: .preview())
+    return PopoverView(store: store, onQuit: {}, balance: .preview(),
+                       lithosBalance: .preview(), aliyunBalance: .preview())
 }

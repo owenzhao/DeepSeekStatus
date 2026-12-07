@@ -23,7 +23,8 @@ worth answering without opening a browser tab. DeepSeek Status answers it with a
 Click the whale to open a panel with one card per provider. The **DeepSeek** card holds the current
 period, the price multiplier, a rate bar, a live countdown to the next switch and — once you paste an
 API key — the balance left on your account. An optional **LithosAI** card adds your prepaid credits,
-the tier prices of every model it sells and its own sign-in. Below the cards sit a monthly pricing
+the tier prices of every model it sells and its own sign-in. An optional **Aliyun Cloud** card adds
+your Alibaba Cloud account balance, read with a RAM AccessKey. Below the cards sit a monthly pricing
 calendar and a weekly schedule heat map. If you want, the countdown can also sit directly next to the
 menu bar icon.
 
@@ -36,13 +37,13 @@ menu bar icon.
 | <img src="Preview/live-panel-peak.png" width="330" alt="Panel during peak hours"> | <img src="Preview/live-panel-offPeak.png" width="330" alt="Panel during off-peak hours"> |
 | *Current English build in peak preview mode.* | *Current English build in off-peak preview mode.* |
 
-Each provider gets its own card — DeepSeek from the API key, LithosAI from its own sign-in — under one
-shared **Refresh**:
+Each provider gets its own card — DeepSeek from the API key, LithosAI from its own sign-in, Aliyun
+Cloud from an AccessKey — under one shared **Refresh**:
 
-| Both providers | Nothing yet, no requests |
+| All three cards | Nothing yet, no requests |
 | :---: | :---: |
-| <img src="Preview/balance-both.png" width="330" alt="DeepSeek card with its period and balance above a LithosAI card with its balance and per-model prices"> | <img src="Preview/balance-no-key.png" width="330" alt="Cards before an API key is entered"> |
-| *The DeepSeek card holds the period and balance; the LithosAI card holds its credits and one line per model — its cheapest tier's price and advertised speed, where `×1` is DeepSeek's peak price.* | *No key saved means the app never asks for a balance.* |
+| <img src="Preview/balance-both.png" width="330" alt="DeepSeek card with its period and balance, a LithosAI card with its balance and per-model prices, and the Aliyun Cloud card"> | <img src="Preview/balance-no-key.png" width="330" alt="Cards before an API key is entered"> |
+| *The DeepSeek card holds the period and balance; the LithosAI card holds its credits and one line per model — its cheapest tier's price and advertised speed, where `×1` is DeepSeek's peak price; the Aliyun Cloud card waits for an AccessKey.* | *No key saved means the app never asks for a balance.* |
 
 Each model only shows its cheapest tier, plus the single-user output speed the provider advertises.
 Hover a row and the rest of that model's tiers drop down in a bubble under it, always the same
@@ -59,6 +60,13 @@ The key editor and a failed refresh, straight in the DeepSeek card:
 | :---: | :---: |
 | <img src="Preview/balance-key-editor.png" width="330" alt="DeepSeek card with the API key field open"> | <img src="Preview/balance-failed.png" width="330" alt="DeepSeek card reporting a failed balance request"> |
 | *Enter, change or remove the key in place; it lives in the macOS Keychain.* | *An expired key offers **Change API Key** right where it failed.* |
+
+The Aliyun Cloud card, with the AccessKey editor next to it:
+
+| Aliyun Cloud card | AccessKey editor |
+| :---: | :---: |
+| <img src="Preview/balance-aliyun-loaded.png" width="330" alt="Aliyun Cloud card showing the account balance"> | <img src="Preview/balance-aliyun.png" width="330" alt="Aliyun Cloud card with the AccessKey fields open"> |
+| *Your Alibaba Cloud account balance, queried with a RAM AccessKey.* | *ID and secret in place; both live in the macOS Keychain.* |
 
 The schedule views:
 
@@ -156,7 +164,8 @@ menu bar extras.
 | **Left-click** the whale | Open / close the details panel |
 | **Right-click** the whale | Quick menu: preview peak, preview off-peak, follow live time, show countdown in the menu bar, quit |
 | **Account balance** | The DeepSeek card appears in the panel once an API key is saved. **Refresh** queries every enabled provider immediately; the time of the last successful refresh sits next to the button |
-| **LithosAI card** | Off by default. Once it has a session, the card shows the prepaid balance, **Sign out** and one price line per model it sells — its cheapest tier and advertised speed. Hover a line to see every tier of that model in a floating bubble. Turning the switch off only hides the card — the WebKit session is kept, so turning it back on does not ask you to sign in again. **Sign out** clears this app’s WebView website data, including OAuth sign-in cookies |
+| **LithosAI card** | The card is always there; its switch decides whether the app checks the balance. With a session, the card shows the prepaid balance, **Sign out** and one price line per model it sells — its cheapest tier and advertised speed. Hover a line to see every tier of that model in a floating bubble. Turning the switch off stops the queries — the WebKit session is kept, so turning it back on does not ask you to sign in again. **Sign out** clears this app’s WebView website data, including OAuth sign-in cookies |
+| **Aliyun Cloud card** | Always there. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one). The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
 | **Enter / Change API Key** | Opens the key field in the panel. The key is stored in the macOS Keychain; **Remove** deletes it |
 | **Preview** picker in the panel | Force the app to *display* peak or off-peak so you can see both looks at any time. It only changes what is drawn, never the real pricing |
 | **Show countdown in the menu bar** | Adds an `HH:MM:SS` countdown next to the whale (off by default) |
@@ -172,7 +181,9 @@ The panel contains one card per provider, so everything about a provider sits in
 - **LithosAI** — an on/off switch, the prepaid balance with **Sign out**, and one line per model it
   sells (Kimi K3, DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash): the cheapest tier on sale with its
   advertised speed, with the rest of that model's tiers in a hover bubble. All of it is a
-  limited-time offer. Turn the switch off and the whole card disappears;
+  limited-time offer. The card stays put with the switch off — it just stops asking;
+- **Aliyun Cloud** — your Alibaba Cloud account balance (available amount, plus the credit line when the
+  account has one) and the **AccessKey** editor. No key, no requests: the card just asks for one;
 - one shared **Refresh** button and the time of the last successful refresh, above the cards;
 - a monthly pricing calendar for planning ahead, switchable to a 7×24 weekly heat map;
 - the toggles above, a preview picker, and the update controls.
@@ -183,17 +194,23 @@ The panel closes when you click anywhere outside it, press <kbd>Esc</kbd>, or cl
 
 ## Privacy
 
-The pricing panel needs no account or API key. The app talks to the network in four narrowly scoped places:
+The pricing panel needs no account or API key. The app talks to the network in five narrowly scoped places:
 
 - **Balance** (opt-in) — if you save a DeepSeek API key, the app calls
   `GET https://api.deepseek.com/user/balance` on launch, every 5 minutes, and when the panel opens or
   the Mac wakes with stale data. Your key is sent only in the `Authorization` header of that one
   request. **With no key saved, no request is ever made.**
-- **LithosAI balance** (off by default) — when enabled, sign-in happens in the app's WKWebView.
+- **LithosAI balance** (switch off by default) — when the switch is on, sign-in happens in the app's
+  WKWebView.
   Once the console session exists, the sign-in window closes. The app reads its own WebKit session
   cookies in memory and sends them only to `console.lithosai.cloud` for read-only `GET /api/me`
   and `GET /api/billing`. It refreshes every 5 minutes while enabled. Cookie values are never
   logged or saved separately, and requests never follow redirects to another domain.
+- **Aliyun Cloud balance** (needs an AccessKey) — when one is saved, the app calls
+  `GET https://business.aliyuncs.com/?Action=QueryAccountBalance` on launch, every 5 minutes, and
+  when the panel opens or the Mac wakes with stale data. The AccessKey ID and secret are used only to
+  sign that one request (the RPC `HMAC-SHA1` signature Alibaba Cloud documents); the secret itself is
+  never sent over the wire. **Without an AccessKey, no request is ever made.**
 - **Updates** — Sparkle reads the appcast from this repository's latest GitHub release (daily by
   default, switchable off in the panel).
 - **Holiday calendar** — at most once per day, the app anonymously checks Apple’s public China
@@ -204,7 +221,10 @@ There is **no analytics and no telemetry**. The API key lives in your **macOS Ke
 is encrypted by the system and readable after first unlock — never in a plain-text preferences file,
 and **Remove** in the panel deletes it. It is deliberately *not* wrapped in a second layer of
 home-made encryption: the key to that would have to sit in the same Keychain anyway, which buys
-nothing. The app also stores the normalized holiday cache and the optional login item registration.
+nothing. The Alibaba Cloud AccessKey lives there too, in two entries
+(`com.parussoft.DeepSeekStatus.aliyun`); only the ID and the secret are stored, and the secret is
+used to sign requests — it is never transmitted. The app also stores the normalized holiday cache and
+the optional login item registration.
 
 ---
 
@@ -248,8 +268,36 @@ output rates as LithosAI advertises them — Kimi K3 80+ / 180+ / 250–1000 tok
 250+ / 350+ / 450+, GLM-5.3 200+, GLM-5.3-Flash 250+ / 450+.
 
 **Does turning the LithosAI switch off sign me out?**
-No. The switch only decides whether the card is shown; the WebKit session and its cookies stay, so
-turning it back on resumes right where you left off. Only **Sign out** clears the website data.
+No. The switch only decides whether the app checks the balance; the WebKit session and its cookies
+stay, so turning it back on resumes right where you left off. Only **Sign out** clears the website
+data.
+
+**What does the Aliyun Cloud card need, and which permission?**
+An **AccessKey ID + secret** from the Alibaba Cloud RAM console
+(*AccessKey 管理*), pasted into the card's editor. The account behind that key needs permission to
+read the balance — attach the managed policy **`AliyunBSSReadOnlyAccess`** to the RAM user, or a
+custom policy with just that one action:
+
+```json
+{
+  "Version": "1",
+  "Statement": [
+    { "Effect": "Allow", "Action": ["bss:DescribeAcccount"], "Resource": "*" }
+  ]
+}
+```
+
+Without it the API answers `NotAuthorized` and the card says so. The app calls the documented
+`QueryAccountBalance` API (BssOpenApi 2017-12-14) and signs the request itself with the RPC
+`HMAC-SHA1` mechanism Alibaba Cloud documents; the secret never leaves the Keychain. A RAM role or
+an STS temporary AccessKey is **not** supported: those need a `SecurityToken` parameter in the signed
+request, which the app does not send — use a long-lived AccessKey.
+
+**Where is the Aliyun AccessKey stored, and how do I delete it?**
+In the macOS Keychain, as two generic passwords scoped to this app
+(`com.parussoft.DeepSeekStatus.aliyun`, accounts `access-key-id` and `access-key-secret`). **Remove**
+in the panel's AccessKey editor deletes both — and with no key left, the app stops querying Alibaba
+Cloud altogether.
 
 **Which time zone is used?**
 Beijing time (`Asia/Shanghai`, UTC+8, no DST) always, no matter where your Mac is. This is
@@ -305,6 +353,10 @@ the machine is back.
 - The LithosAI balance never touches the keychain: sign-in runs in the app's own `WKWebView`, and the
   resulting session cookies stay in that WebKit store, so the card can be turned off — or signed out —
   without affecting anything else on the Mac.
+- The Aliyun Cloud balance is one signed `QueryAccountBalance` call. The RPC signature Alibaba Cloud
+  documents (sort the parameters, RFC3986-encode them twice, `HMAC-SHA1` with the secret) is
+  implemented in the app, so no SDK is pulled in — and `./Tools/render-preview.sh aliyun` checks the
+  signature against a value the official SDK produces for the same parameters.
 - Everything a provider knows lives in that provider's card: DeepSeek's period, rate bar and countdown
   used to sit in the panel header with its balance half a screen below, and LithosAI's tiers had
   nowhere to go. One card per provider means neither provider's rules can leak into the other's.

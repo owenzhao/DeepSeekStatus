@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 账户余额：启动刷新一次 + 定时刷新（见 `BalanceStore`）。
     private let balance = BalanceStore()
     private let lithosBalance = LithosBalanceStore()
+    /// 阿里云账户余额（AccessKey + 余额）。
+    private let aliyunBalance = AliyunBalanceStore()
     /// 自动更新（Sparkle）。
     private let updater = Updater()
     private var statusItem: NSStatusItem?
@@ -46,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 读钥匙串里的 API Key，有就立刻查一次余额，之后按间隔自动刷新。
         balance.start()
         lithosBalance.start()
+        aliyunBalance.start()
         applyLaunchOverrides()
         configureStatusItem()
         // Sparkle 弹出任何自己的窗口前，先把面板收起来 —— 否则普通层级的更新窗口
@@ -326,6 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 打开面板时顺手看一眼余额是不是已经过期，过期就刷一次。
         balance.refreshIfNeeded()
         lithosBalance.refreshIfNeeded()
+        aliyunBalance.refreshIfNeeded()
         showPanel(relativeTo: sender)
     }
 
@@ -420,6 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                            onQuit: { NSApp.terminate(nil) },
                            balance: balance,
                            lithosBalance: lithosBalance,
+                           aliyunBalance: aliyunBalance,
                            maxHeight: limit,
                            visibility: panelVisibility,
                            automaticallyChecksForUpdates: autoCheckBinding,

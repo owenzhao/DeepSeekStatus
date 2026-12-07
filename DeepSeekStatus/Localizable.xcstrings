@@ -1,6 +1,363 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "aliyun.balance.credit" : {
+      "comment" : "Aliyun card: the credit line under the available amount. %@ is the amount.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credit %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "信控额度 %@"
+          }
+        }
+      }
+    },
+    "aliyun.balance.hint" : {
+      "comment" : "Aliyun card: shown while no AccessKey has been saved.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an AccessKey to see your balance here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "填入 AccessKey 后就能在这里看到余额。"
+          }
+        }
+      }
+    },
+    "aliyun.balance.loading" : {
+      "comment" : "Aliyun card: shown while the balance request is in flight.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking balance…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查询余额…"
+          }
+        }
+      }
+    },
+    "aliyun.balance.mybank" : {
+      "comment" : "Aliyun card: the Mybank credit line under the available amount. %@ is the amount.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mybank credit %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网商银行信用额度 %@"
+          }
+        }
+      }
+    },
+    "aliyun.error.api" : {
+      "comment" : "Aliyun balance: the error Alibaba Cloud returned, without a message. %@ is the error code.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud returned an error (%@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阿里云返回了错误（%@）。"
+          }
+        }
+      }
+    },
+    "aliyun.error.apiDetail" : {
+      "comment" : "Aliyun balance: the error Alibaba Cloud returned. %1$@ is the message, %2$@ the error code.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud returned an error: %1$@ (%2$@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阿里云返回了错误：%1$@（%2$@）。"
+          }
+        }
+      }
+    },
+    "aliyun.error.decoding" : {
+      "comment" : "Aliyun balance: the response could not be parsed.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud returned an unexpected response."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阿里云返回了意料之外的数据。"
+          }
+        }
+      }
+    },
+    "aliyun.error.forbidden" : {
+      "comment" : "Aliyun balance: the AccessKey is valid but its RAM user has no permission to read the balance.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This AccessKey can’t read the account balance. Give its RAM user the AliyunBSSReadOnlyAccess policy (bss:DescribeAcccount)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个 AccessKey 没有查询账户余额的权限。请给它的 RAM 用户加上 AliyunBSSReadOnlyAccess 策略（bss:DescribeAcccount）。"
+          }
+        }
+      }
+    },
+    "aliyun.error.http" : {
+      "comment" : "Aliyun balance: an HTTP error without an error code. %lld is the status.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alibaba Cloud returned an error (HTTP %lld)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阿里云返回了错误（HTTP %lld）。"
+          }
+        }
+      }
+    },
+    "aliyun.error.invalidCredentials" : {
+      "comment" : "Aliyun balance: the AccessKey is wrong or the signature did not match.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AccessKey is invalid or the signature didn’t match."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AccessKey 无效，或者签名没有对上。"
+          }
+        }
+      }
+    },
+    "aliyun.error.network" : {
+      "comment" : "Aliyun balance: the request never reached Alibaba Cloud. %@ is the system reason.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t reach Alibaba Cloud: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连不上阿里云：%@"
+          }
+        }
+      }
+    },
+    "aliyun.key.change" : {
+      "comment" : "Aliyun card: link that opens the AccessKey editor after a failure.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Access Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换 AccessKey"
+          }
+        }
+      }
+    },
+    "aliyun.key.changeHelp" : {
+      "comment" : "Tooltip of the AccessKey link in the Aliyun card.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the saved AccessKey"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换已保存的 AccessKey"
+          }
+        }
+      }
+    },
+    "aliyun.key.empty" : {
+      "comment" : "Error shown when saving an empty AccessKey.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please enter both an AccessKey ID and secret."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请同时填写 AccessKey ID 和 AccessKey Secret。"
+          }
+        }
+      }
+    },
+    "aliyun.key.enter" : {
+      "comment" : "Aliyun card: link that opens the AccessKey editor when nothing is saved yet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Access Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 AccessKey"
+          }
+        }
+      }
+    },
+    "aliyun.key.hint" : {
+      "comment" : "Hint under the AccessKey fields: where the key comes from and where it is stored.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create an AccessKey in the Alibaba Cloud RAM console. It is stored in your Keychain."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在阿里云 RAM 控制台创建 AccessKey，保存在你的钥匙串里。"
+          }
+        }
+      }
+    },
+    "aliyun.key.idPlaceholder" : {
+      "comment" : "Placeholder of the AccessKey ID field.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AccessKey ID"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AccessKey ID"
+          }
+        }
+      }
+    },
+    "aliyun.key.manage" : {
+      "comment" : "Aliyun card: link that opens the AccessKey editor once a key is saved.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AccessKey"
+          }
+        }
+      }
+    },
+    "aliyun.key.remove" : {
+      "comment" : "Aliyun card: removes the saved AccessKey from the Keychain.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
+          }
+        }
+      }
+    },
+    "aliyun.key.saveFailed" : {
+      "comment" : "Error shown when the AccessKey could not be written to the Keychain. %@ is the system reason.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save the AccessKey: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存 AccessKey：%@"
+          }
+        }
+      }
+    },
+    "aliyun.key.secretPlaceholder" : {
+      "comment" : "Placeholder of the AccessKey secret field.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AccessKey Secret"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AccessKey Secret"
+          }
+        }
+      }
+    },
     "aquarium.beijingTime" : {
       "comment" : "Label in the top-right corner of the aquarium.",
       "localizations" : {
@@ -897,6 +1254,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要在「系统设置 › 通用 › 登录项」中允许。"
+          }
+        }
+      }
+    },
+    "lithos.balance.disabled" : {
+      "comment" : "LithosAI card: shown while the provider's switch is off, so nothing is queried.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn the switch on to check your balance."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开开关即可查询余额。"
           }
         }
       }

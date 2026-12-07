@@ -1,22 +1,25 @@
 import SwiftUI
 
-/// 弹窗里的「账户」区：按服务商切成两张卡，每张卡里放这一家自己的**全部**信息。
+/// 弹窗里的「账户」区：按服务商切成几张卡，每张卡里放这一家自己的**全部**信息。
 ///
-/// 两家的规则本来就不一样——DeepSeek 用 API Key、按时段计费；LithosAI 要网页登录、
-/// 一天一个价——混在一张卡里就会互相干扰。所以这里一人一张卡：
+/// 几家的规则本来就不一样——DeepSeek 用 API Key、按时段计费；LithosAI 要网页登录、
+/// 一天一个价；阿里云要一组 AccessKey、只报一个余额——混在一张卡里就会互相干扰。
+/// 所以这里一家一张卡：
 ///
 /// - DeepSeek 卡：时段（Peak / Off-peak）、倍数、费率条、距下次切换的倒计时，接着是余额；
-/// - LithosAI 卡：开关、余额、三档报价。
+/// - LithosAI 卡：开关、余额、三档报价；
+/// - 阿里云卡：开关、AccessKey、账户余额。
 ///
 /// 时段和倍数以前散在面板顶部，和余额隔着半屏，现在都归到 DeepSeek 卡里；动画（水族箱）
-/// 仍在最上面，两家共用。
+/// 仍在最上面，几家共用。
 ///
 /// 卡片标题行只留「账户」和共享的刷新时间；DeepSeek 的卡片总有（没 Key 时提示去填），
-/// LithosAI 的卡片会整个消失，只要开关是关着的——关掉之后连卡片都不该出现在界面上。
+/// LithosAI 和阿里云的卡片会整个消失，只要开关是关着的——关掉之后连卡片都不该出现在界面上。
 struct AccountSection: View {
 
     @ObservedObject var store: BalanceStore
     @ObservedObject var lithos: LithosBalanceStore
+    @ObservedObject var aliyun: AliyunBalanceStore
 
     /// 当前时段的完整快照：时段、倍数、费率、切换倒计时都从这里取。
     let snapshot: PricingSnapshot
@@ -49,38 +52,46 @@ struct AccountSection: View {
                 EmptyView()
             }
 
-            if showsLithos {
-                ProviderCard(name: "LithosAI") {
-                    lithosToggle
-                } content: {
-                    lithosDetail
-                } rates: {
-                    if lithos.hasSession {
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text(String(localized: "rates.rateLabel", defaultValue: "Rate"))
-                                .font(BalanceCardStyle.metaFont)
-                                .foregroundStyle(WhaleTheme.labelTint)
-                            Text(String(localized: "rates.limitedTime.badge", defaultValue: "Limited time"))
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .foregroundStyle(WhaleTheme.peakAccent)
-                                .fixedSize()
-                                .padding(.horizontal, 3)
-                                .padding(.vertical, 0.5)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                        .fill(WhaleTheme.peakAccent.opacity(0.14))
-                                )
-                            Spacer(minLength: 0)
-                        }
-                        ProviderRateRows(
-                            period: period,
-                            sheet: .lithos,
-                            showsScaleNote: true,
-                            notice: String(localized: "rates.limitedTime.note",
-                                           defaultValue: "LithosAI’s prices are a limited-time offer and may change."),
-                            previewHoveredModel: hoveredRate
-                        )
+            ProviderCard(name: "LithosAI") {
+                lithosToggle
+            } content: {
+                lithosDetail
+            } rates: {
+                if lithos.enabled && lithos.hasSession {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(String(localized: "rates.rateLabel", defaultValue: "Rate"))
+                            .font(BalanceCardStyle.metaFont)
+                            .foregroundStyle(WhaleTheme.labelTint)
+                        Text(String(localized: "rates.limitedTime.badge", defaultValue: "Limited time"))
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(WhaleTheme.peakAccent)
+                            .fixedSize()
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 0.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(WhaleTheme.peakAccent.opacity(0.14))
+                            )
+                        Spacer(minLength: 0)
                     }
+                    ProviderRateRows(
+                        period: period,
+                        sheet: .lithos,
+                        showsScaleNote: true,
+                        notice: String(localized: "rates.limitedTime.note",
+                                       defaultValue: "LithosAI’s prices are a limited-time offer and may change."),
+                        previewHoveredModel: hoveredRate
+                    )
+                }
+            }
+
+            if showsAliyun {
+                ProviderCard(name: "Aliyun Cloud") {
+                    aliyunCredentialLink(aliyunCredentialLinkTitle)
+                } content: {
+                    aliyunDetail
+                } rates: {
+                    EmptyView()
                 }
             }
         }
@@ -100,7 +111,7 @@ struct AccountSection: View {
             if store.isEditingKey {
                 // 编辑中不摆刷新入口，避免和编辑器里的「保存 / 取消」混在一起。
                 EmptyView()
-            } else if store.hasKey || lithos.enabled {
+            } else if store.hasKey || lithos.enabled || aliyun.hasCredentials {
                 if let lastRefreshed = commonRefreshTime {
                     Text(refreshedLabel(lastRefreshed))
                         .font(BalanceCardStyle.metaFont)
@@ -117,6 +128,7 @@ struct AccountSection: View {
         Button {
             store.refresh()
             if lithos.enabled { lithos.refresh() }
+            if aliyun.hasCredentials { aliyun.refresh() }
         } label: {
             HStack(spacing: 3) {
                 if store.isRefreshing {
@@ -133,15 +145,30 @@ struct AccountSection: View {
         }
         .buttonStyle(.link)
         .font(BalanceCardStyle.actionFont)
-        .disabled(store.isRefreshing || (lithos.enabled && lithos.isRefreshing))
+        .disabled(store.isRefreshing
+                  || (lithos.enabled && lithos.isRefreshing)
+                  || (aliyun.hasCredentials && aliyun.isRefreshing))
     }
 
+    /// 几家共用的刷新时间：谁最近刷新过，就显示谁的时间。
+    ///
+    /// 只要有一家开着的还没刷新成功，这一栏就空着——显示一个不完整的时间比不显示更糟。
     private var commonRefreshTime: Date? {
-        guard store.hasKey else { return lithos.enabled ? lithos.lastRefreshed : nil }
-        guard let deepSeekTime = store.lastRefreshed else { return nil }
-        guard lithos.enabled else { return deepSeekTime }
-        guard let lithosTime = lithos.lastRefreshed else { return nil }
-        return min(deepSeekTime, lithosTime)
+        var times: [Date] = []
+        if store.hasKey {
+            guard let deepSeekTime = store.lastRefreshed else { return nil }
+            times.append(deepSeekTime)
+        }
+        if lithos.enabled {
+            guard let lithosTime = lithos.lastRefreshed else { return nil }
+            times.append(lithosTime)
+        }
+        // 阿里云没填 AccessKey：没有东西可刷，不参与计算。
+        if aliyun.hasCredentials {
+            guard let aliyunTime = aliyun.lastRefreshed else { return nil }
+            times.append(aliyunTime)
+        }
+        return times.min()
     }
 
     // MARK: - DeepSeek 卡
@@ -272,9 +299,10 @@ struct AccountSection: View {
 
     // MARK: - LithosAI 卡片
 
-    /// 开关关掉就连卡片一起收起来，不留一张空壳。
-    private var showsLithos: Bool { lithos.enabled }
-
+    /// 开关：关掉只是不去查余额，登录状态（WebKit 的 Cookie）仍然留着。
+    ///
+    /// 卡片本身一直都在——以前「关掉就把整张卡收起来」，结果开关也跟着一起没了，
+    /// 用户再想打开就只能重装 App。开关关着的时候，卡片只留一行说明。
     private var lithosToggle: some View {
         Toggle(isOn: Binding(get: { lithos.enabled }, set: { lithos.setEnabled($0) })) {
             // 名称已经在卡片标题里了，开关自己不带文案。
@@ -288,12 +316,20 @@ struct AccountSection: View {
 
     @ViewBuilder
     private var lithosDetail: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            lithosStateText
-            Spacer(minLength: 0)
-            lithosSessionButton
+        if !lithos.enabled {
+            Text(String(localized: "lithos.balance.disabled",
+                        defaultValue: "Turn the switch on to check your balance."))
+                .font(BalanceCardStyle.messageFont)
+                .foregroundStyle(WhaleTheme.labelTint)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                lithosStateText
+                Spacer(minLength: 0)
+                lithosSessionButton
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -342,6 +378,170 @@ struct AccountSection: View {
             }
             .buttonStyle(.link)
             .font(BalanceCardStyle.actionFont)
+        }
+    }
+
+    // MARK: - 阿里云卡片
+
+    /// 阿里云这张卡一直都在。
+    ///
+    /// 它不需要网页登录，填了 AccessKey 才会发请求，所以没必要再给一个开关去「打开」它——
+    /// 开关藏在「关掉就消失」的卡片里，等于没有入口（用户根本找不到开关）。
+    private var showsAliyun: Bool { true }
+
+    /// 名称行右端那个链接的文案：还没填过是「添加」，填过就是「Access Key」。
+    private var aliyunCredentialLinkTitle: String {
+        aliyun.hasCredentials
+            ? String(localized: "aliyun.key.manage", defaultValue: "Access Key")
+            : String(localized: "aliyun.key.enter", defaultValue: "Add Access Key")
+    }
+
+    @ViewBuilder
+    private var aliyunDetail: some View {
+        if aliyun.isEditingCredentials {
+            aliyunCredentialEditor
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                switch aliyun.state {
+                case .noCredentials:
+                    Text(String(localized: "aliyun.balance.hint",
+                                defaultValue: "Add an AccessKey to see your balance here."))
+                        .font(BalanceCardStyle.messageFont)
+                        .foregroundStyle(WhaleTheme.labelTint)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                case .loading:
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .scaleEffect(0.55)
+                            .frame(width: 10, height: 10)
+                        Text(String(localized: "aliyun.balance.loading", defaultValue: "Checking balance…"))
+                            .font(BalanceCardStyle.messageFont)
+                            .foregroundStyle(WhaleTheme.labelTint)
+                    }
+
+                case .loaded(let balance):
+                    Text(verbatim: balance.amount(balance.availableAmount))
+                        .font(BalanceCardStyle.amountFont)
+                        .foregroundStyle(WhaleTheme.contentTint)
+                        .monospacedDigit()
+                    if let caption = aliyunCaption(balance) {
+                        Text(verbatim: caption)
+                            .font(BalanceCardStyle.captionFont)
+                            .foregroundStyle(WhaleTheme.labelTint)
+                            .monospacedDigit()
+                    }
+
+                case .failed(let error):
+                    aliyunFailureRows(error)
+                }
+            }
+        }
+    }
+
+    /// 信控 / 网商银行额度不是 0 才写出来：大部分账号没有，写一行「¥0.00」只是噪声。
+    private func aliyunCaption(_ balance: AliyunBalance) -> String? {
+        var parts: [String] = []
+        if let credit = Self.aliyunNonzero(balance.creditAmount) {
+            parts.append(String(format: String(localized: "aliyun.balance.credit", defaultValue: "Credit %@"),
+                                balance.amount(credit)))
+        }
+        if let mybank = Self.aliyunNonzero(balance.mybankCreditAmount) {
+            parts.append(String(format: String(localized: "aliyun.balance.mybank", defaultValue: "Mybank credit %@"),
+                                balance.amount(mybank)))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// 金额是不是「不是零」。读不出数字时按有值处理：宁可多写一行，也不漏掉额度。
+    private static func aliyunNonzero(_ value: String) -> String? {
+        guard let number = Decimal(string: value) else { return value.isEmpty ? nil : value }
+        return number == 0 ? nil : value
+    }
+
+    @ViewBuilder
+    private func aliyunFailureRows(_ error: AliyunBalanceError) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            warningRow(error.errorDescription ?? "")
+
+            HStack(spacing: 10) {
+                // AccessKey 本身有问题时，把「更换」放在前面：重试大概率还是同样的结果。
+                if error.suggestsReplacingCredentials {
+                    aliyunCredentialLink(String(localized: "aliyun.key.change", defaultValue: "Change Access Key"))
+                    linkButton(String(localized: "balance.retry", defaultValue: "Retry")) {
+                        aliyun.refresh()
+                    }
+                } else {
+                    linkButton(String(localized: "balance.retry", defaultValue: "Retry")) {
+                        aliyun.refresh()
+                    }
+                    aliyunCredentialLink(String(localized: "aliyun.key.change", defaultValue: "Change Access Key"))
+                }
+            }
+        }
+    }
+
+    private func aliyunCredentialLink(_ title: String) -> some View {
+        Button { aliyun.beginEditingCredentials() } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "key")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(title)
+            }
+        }
+        .buttonStyle(.link)
+        .font(BalanceCardStyle.actionFont)
+        .help(String(localized: "aliyun.key.changeHelp",
+                     defaultValue: "Change the saved AccessKey"))
+    }
+
+    private var aliyunCredentialEditor: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(String(localized: "aliyun.key.idPlaceholder", defaultValue: "AccessKey ID"),
+                      text: $aliyun.accessKeyIDDraft)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 11, design: .monospaced))
+                .controlSize(.small)
+                .onSubmit { aliyun.saveCredentials() }
+
+            SecureField(String(localized: "aliyun.key.secretPlaceholder", defaultValue: "AccessKey Secret"),
+                        text: $aliyun.accessKeySecretDraft)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 11, design: .monospaced))
+                .controlSize(.small)
+                .onSubmit { aliyun.saveCredentials() }
+
+            Text(String(localized: "aliyun.key.hint",
+                        defaultValue: "Create an AccessKey in the Alibaba Cloud RAM console. It is stored in your Keychain."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(WhaleTheme.labelTint)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let credentialError = aliyun.credentialError {
+                Text(credentialError)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(WhaleTheme.peakAccent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 10) {
+                if aliyun.hasCredentials {
+                    linkButton(String(localized: "aliyun.key.remove", defaultValue: "Remove")) {
+                        aliyun.removeCredentials()
+                    }
+                }
+                Spacer(minLength: 0)
+                linkButton(String(localized: "balance.key.cancel", defaultValue: "Cancel")) {
+                    aliyun.cancelEditingCredentials()
+                }
+                Button(String(localized: "balance.key.save", defaultValue: "Save")) {
+                    aliyun.saveCredentials()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .font(BalanceCardStyle.actionFont)
+            }
         }
     }
 
@@ -490,7 +690,8 @@ struct AccountSection: View {
 }
 
 #Preview("账户 · 已加载") {
-    AccountSection(store: .preview(), lithos: .preview(), snapshot: .init(now: Date()), period: .peak)
+    AccountSection(store: .preview(), lithos: .preview(), aliyun: .preview(),
+                   snapshot: .init(now: Date()), period: .peak)
         .padding(15)
         .frame(width: PopoverView.width)
 }
@@ -498,6 +699,7 @@ struct AccountSection: View {
 #Preview("账户 · 两家都开启") {
     AccountSection(store: .preview(),
                    lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                   aliyun: .preview(),
                    snapshot: .init(now: Date()),
                    period: .offPeak)
         .padding(15)
@@ -507,6 +709,17 @@ struct AccountSection: View {
 #Preview("账户 · 未填 Key") {
     AccountSection(store: .preview(state: .noKey, hasKey: false, lastRefreshed: nil),
                    lithos: .preview(),
+                   aliyun: .preview(),
+                   snapshot: .init(now: Date()),
+                   period: .peak)
+        .padding(15)
+        .frame(width: PopoverView.width)
+}
+
+#Preview("账户 · 阿里云") {
+    AccountSection(store: .preview(),
+                   lithos: .preview(),
+                   aliyun: .preview(state: .loaded(.sample)),
                    snapshot: .init(now: Date()),
                    period: .peak)
         .padding(15)
