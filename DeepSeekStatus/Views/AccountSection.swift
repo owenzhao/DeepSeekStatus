@@ -11,11 +11,15 @@ import SwiftUI
 /// - LithosAI 卡：开关、余额、账单给的本月消费、三档报价；
 /// - 阿里云卡：开关、AccessKey、账户余额和本月账单。
 ///
+/// 余额和本月消费统一走 `BalanceMoneyBlock`：左右两列、同一套字号和边缘。三家卡片的
+/// 标题行右端也统一摆这一家的操作（API Key / 登录 / AccessKey）和开关，金额那一行只放数字。
+/// 最后一行是本月消费合计——人民币和美元分别相加，不做汇率换算。
+///
 /// 时段和倍数以前散在面板顶部，和余额隔着半屏，现在都归到 DeepSeek 卡里；动画（水族箱）
 /// 仍在最上面，几家共用。
 ///
-/// 卡片标题行只留「账户」和共享的刷新时间；DeepSeek 的卡片总有（没 Key 时提示去填），
-/// LithosAI 和阿里云的卡片会整个消失，只要开关是关着的——关掉之后连卡片都不该出现在界面上。
+/// 卡片标题行只留「账户」和共享的刷新时间；三张卡一直都在，开关管的是「要不要去查」，
+/// 关掉之后卡片安静下来，入口不会跟开关一起消失。
 struct AccountSection: View {
 
     @ObservedObject var store: BalanceStore
@@ -70,7 +74,7 @@ struct AccountSection: View {
             }
 
             ProviderCard(name: "LithosAI") {
-                lithosToggle
+                lithosTitleAccessory
             } content: {
                 lithosDetail
             } rates: {
@@ -104,12 +108,16 @@ struct AccountSection: View {
 
             if showsAliyun {
                 ProviderCard(name: "Aliyun Cloud") {
-                    aliyunToggle
+                    aliyunTitleAccessory
                 } content: {
                     aliyunDetail
                 } rates: {
                     EmptyView()
                 }
+            }
+
+            if spendSummary.isWorthShowing {
+                spendTotalRow
             }
         }
     }
@@ -319,6 +327,39 @@ struct AccountSection: View {
 
     // MARK: - LithosAI 卡片
 
+    /// 卡片标题行右端：登录 / 退出登录，再往右是开关。
+    ///
+    /// 以前「退出登录」贴在余额那一行的右端，和 DeepSeek 的 API Key、阿里云的 Access Key
+    /// 各站一行。三家的操作现在都收进标题行：金额那一行只留给数字。
+    private var lithosTitleAccessory: some View {
+        HStack(spacing: 10) {
+            if lithos.enabled && showsLithosSessionLink {
+                lithosSessionLink
+            }
+            lithosToggle
+        }
+    }
+
+    /// 有没有登录 / 退出登录可以摆：退出登录时开关不动，所以只在状态稳定的时候显示。
+    private var showsLithosSessionLink: Bool {
+        if lithos.hasSession { return !lithos.isSigningOut }
+        return !lithos.isRefreshing && !lithos.isSigningOut
+    }
+
+    private var lithosSessionLink: some View {
+        Button(lithos.hasSession
+               ? String(localized: "lithos.balance.signOut", defaultValue: "Sign out")
+               : String(localized: "lithos.balance.signIn", defaultValue: "Sign in")) {
+            if lithos.hasSession {
+                lithos.signOut()
+            } else {
+                lithos.signIn()
+            }
+        }
+        .buttonStyle(.link)
+        .font(BalanceCardStyle.actionFont)
+    }
+
     /// 开关：关掉只是不去查余额，登录状态（WebKit 的 Cookie）仍然留着。
     ///
     /// 卡片本身一直都在——以前「关掉就把整张卡收起来」，结果开关也跟着一起没了，
@@ -343,86 +384,80 @@ struct AccountSection: View {
                 .foregroundStyle(WhaleTheme.labelTint)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    lithosStateText
-                    Spacer(minLength: 0)
-                    lithosSessionButton
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if case .loaded(let balance) = lithos.state {
-                    if let spent = balance.monthSpendText {
-                        apiSpendRow(monthStart: balance.monthStart, amount: spent,
-                                    help: String(localized: "lithos.balance.spendHelp",
-                                                 defaultValue: "Billed spend this month, grouped by the UTC day each request was served. Recent calls appear once they are billed."))
-                            .padding(.top, 2)
-                    } else if let note = balance.monthSpendNote {
-                        spendUnavailableRow(String(format: String(localized: "lithos.balance.spendUnavailable",
-                                                                  defaultValue: "Couldn’t read this month’s spend: %@"),
-                                                   note))
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var lithosStateText: some View {
-        switch lithos.state {
-        case .signedOut:
-            Text(lithos.isSigningOut
-                 ? String(localized: "lithos.balance.signingOut", defaultValue: "Signing out…")
-                 : String(localized: "lithos.balance.signInHint", defaultValue: "Sign in to see your balance."))
-                .font(BalanceCardStyle.messageFont)
-                .foregroundStyle(WhaleTheme.labelTint)
-        case .loading:
-            HStack(spacing: 5) {
-                ProgressView()
-                    .controlSize(.mini)
-                    .scaleEffect(0.55)
-                    .frame(width: 10, height: 10)
-                Text(String(localized: "lithos.balance.loading", defaultValue: "Checking balance…"))
+            switch lithos.state {
+            case .signedOut:
+                Text(lithos.isSigningOut
+                     ? String(localized: "lithos.balance.signingOut", defaultValue: "Signing out…")
+                     : String(localized: "lithos.balance.signInHint", defaultValue: "Sign in to see your balance."))
                     .font(BalanceCardStyle.messageFont)
                     .foregroundStyle(WhaleTheme.labelTint)
+
+            case .loading:
+                HStack(spacing: 5) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.55)
+                        .frame(width: 10, height: 10)
+                    Text(String(localized: "lithos.balance.loading", defaultValue: "Checking balance…"))
+                        .font(BalanceCardStyle.messageFont)
+                        .foregroundStyle(WhaleTheme.labelTint)
+                }
+
+            case .loaded(let balance):
+                BalanceMoneyBlock(amount: balance.amount,
+                                  spend: balance.monthSpendText,
+                                  spendLabel: spendLabel(month: balance.monthStart),
+                                  spendHelp: String(localized: "lithos.balance.spendHelp",
+                                                    defaultValue: "Billed spend this month, grouped by the UTC day each request was served. Recent calls appear once they are billed."),
+                                  note: lithosSpendNote(balance)) {
+                    EmptyView()
+                }
+
+            case .failed(let message):
+                Text(message)
+                    .font(BalanceCardStyle.messageFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        case .loaded(let balance):
-            Text(verbatim: balance.amount)
-                .font(BalanceCardStyle.amountFont)
-                .foregroundStyle(WhaleTheme.contentTint)
-                .monospacedDigit()
-        case .failed(let message):
-            Text(message)
-                .font(BalanceCardStyle.messageFont)
-                .foregroundStyle(WhaleTheme.labelTint)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    @ViewBuilder
-    private var lithosSessionButton: some View {
-        if lithos.hasSession {
-            Button(String(localized: "lithos.balance.signOut", defaultValue: "Sign out")) {
-                lithos.signOut()
-            }
-            .buttonStyle(.link)
-            .font(BalanceCardStyle.actionFont)
-        } else if !lithos.isRefreshing && !lithos.isSigningOut {
-            Button(String(localized: "lithos.balance.signIn", defaultValue: "Sign in")) {
-                lithos.signIn()
-            }
-            .buttonStyle(.link)
-            .font(BalanceCardStyle.actionFont)
-        }
+    /// 账单接口没读出来：余额照常显示，只把本月消费为什么是「—」写清楚。
+    private func lithosSpendNote(_ balance: LithosBalance) -> String? {
+        guard balance.monthSpendCents == nil, let note = balance.monthSpendNote else { return nil }
+        return String(format: String(localized: "lithos.balance.spendUnavailable",
+                                     defaultValue: "Couldn’t read this month’s spend: %@"),
+                      note)
     }
 
     // MARK: - 阿里云卡片
 
     /// 阿里云这张卡一直都在，开关管的是「要不要去查」。
     ///
-    /// 形状照着 LithosAI 那张卡来：标题行放开关，金额行左边是余额、右边是操作入口。
-    /// 以前把开关藏在「关掉就整张卡消失」的卡片里，等于没有入口（用户根本找不到开关）。
+    /// 形状和另外两张卡一样：标题行放 AccessKey 和开关，金额那一行交给共用的
+    /// `BalanceMoneyBlock`。以前把开关藏在「关掉就整张卡消失」的卡片里，等于没有入口；
+    /// AccessKey 又贴在金额右边，于是三张卡的按钮各站一行。
     private var showsAliyun: Bool { true }
+
+    /// 卡片标题行右端：AccessKey，再往右是开关。
+    private var aliyunTitleAccessory: some View {
+        HStack(spacing: 10) {
+            if showsAliyunCredentialLink {
+                aliyunCredentialLink(aliyun.hasCredentials
+                                     ? String(localized: "aliyun.key.manage", defaultValue: "Access Key")
+                                     : String(localized: "aliyun.key.enter", defaultValue: "Add Access Key"))
+            }
+            aliyunToggle
+        }
+    }
+
+    /// 失败时这一格留给错误行里的「更换 Access Key」——同一张卡里摆两个同样的入口只是噪声。
+    /// 正在编辑时也不摆，免得和编辑器里的「保存 / 取消」混在一起。
+    private var showsAliyunCredentialLink: Bool {
+        guard aliyun.enabled, !aliyun.isEditingCredentials else { return false }
+        if case .failed = aliyun.state { return false }
+        return true
+    }
 
     private var aliyunToggle: some View {
         Toggle(isOn: Binding(get: { aliyun.enabled }, set: { aliyun.setEnabled($0) })) {
@@ -441,72 +476,61 @@ struct AccountSection: View {
             aliyunCredentialEditor
         } else if !aliyun.enabled {
             // 开关关着：不查余额，卡片只说明这一点（和 LithosAI 卡同一个形状）。
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(String(localized: "aliyun.balance.disabled",
-                            defaultValue: "Turn the switch on to check your balance."))
+            Text(String(localized: "aliyun.balance.disabled",
+                        defaultValue: "Turn the switch on to check your balance."))
+                .font(BalanceCardStyle.messageFont)
+                .foregroundStyle(WhaleTheme.labelTint)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            switch aliyun.state {
+            case .noCredentials:
+                // 添加入口在标题行，这里只解释缺什么。
+                Text(String(localized: "aliyun.balance.hint",
+                            defaultValue: "Add an AccessKey to see your balance here."))
                     .font(BalanceCardStyle.messageFont)
                     .foregroundStyle(WhaleTheme.labelTint)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                switch aliyun.state {
-                case .noCredentials:
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(String(localized: "aliyun.balance.hint",
-                                    defaultValue: "Add an AccessKey to see your balance here."))
-                            .font(BalanceCardStyle.messageFont)
-                            .foregroundStyle(WhaleTheme.labelTint)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        aliyunCredentialLink(String(localized: "aliyun.key.enter", defaultValue: "Add Access Key"))
-                    }
 
-                case .loading:
-                    HStack(spacing: 5) {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .scaleEffect(0.55)
-                            .frame(width: 10, height: 10)
-                        Text(String(localized: "aliyun.balance.loading", defaultValue: "Checking balance…"))
-                            .font(BalanceCardStyle.messageFont)
-                            .foregroundStyle(WhaleTheme.labelTint)
-                    }
-
-                case .loaded(let balance):
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: balance.amount(balance.availableAmount))
-                            .font(BalanceCardStyle.amountFont)
-                            .foregroundStyle(WhaleTheme.contentTint)
-                            .monospacedDigit()
-                        Spacer(minLength: 0)
-                        aliyunCredentialLink(String(localized: "aliyun.key.manage", defaultValue: "Access Key"))
-                    }
-                    if let caption = aliyunCaption(balance) {
-                        Text(verbatim: caption)
-                            .font(BalanceCardStyle.captionFont)
-                            .foregroundStyle(WhaleTheme.labelTint)
-                            .monospacedDigit()
-                    }
-                    if let spend = balance.monthSpend {
-                        apiSpendRow(monthStart: spend.periodStart,
-                                    amount: balance.amount(cents: spend.cents),
-                                    help: String(localized: "aliyun.balance.spendHelp",
-                                                 defaultValue: "This month’s payable amount from the Alibaba Cloud bill. Billing data can lag up to a day."))
-                            .padding(.top, 2)
-                    } else if let note = balance.monthSpendNote {
-                        spendUnavailableRow(String(format: String(localized: "aliyun.balance.spendUnavailable",
-                                                                  defaultValue: "Couldn’t read this month’s bill: %@"),
-                                                   note))
-                    }
-
-                case .failed(let error):
-                    aliyunFailureRows(error)
+            case .loading:
+                HStack(spacing: 5) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.55)
+                        .frame(width: 10, height: 10)
+                    Text(String(localized: "aliyun.balance.loading", defaultValue: "Checking balance…"))
+                        .font(BalanceCardStyle.messageFont)
+                        .foregroundStyle(WhaleTheme.labelTint)
                 }
+
+            case .loaded(let balance):
+                aliyunMoneyBlock(balance)
+
+            case .failed(let error):
+                aliyunFailureRows(error)
             }
         }
+    }
+
+    /// 余额和本月消费：和 DeepSeek / LithosAI 用同一个网格，币种跟着余额走。
+    private func aliyunMoneyBlock(_ balance: AliyunBalance) -> some View {
+        let monthStart = balance.monthSpend?.periodStart ?? currentMonthStart
+        return BalanceMoneyBlock(amount: balance.amount(balance.availableAmount),
+                                 spend: balance.monthSpend.map { balance.amount(cents: $0.cents) },
+                                 spendLabel: spendLabel(month: monthStart),
+                                 spendHelp: String(localized: "aliyun.balance.spendHelp",
+                                                   defaultValue: "This month’s payable amount from the Alibaba Cloud bill. Billing data can lag up to a day."),
+                                 caption: aliyunCaption(balance),
+                                 note: aliyunSpendNote(balance)) {
+            EmptyView()
+        }
+    }
+
+    /// 账单接口没读出来：余额照常显示，只把本月消费为什么是「—」写清楚。
+    private func aliyunSpendNote(_ balance: AliyunBalance) -> String? {
+        guard balance.monthSpend == nil, let note = balance.monthSpendNote else { return nil }
+        return String(format: String(localized: "aliyun.balance.spendUnavailable",
+                                     defaultValue: "Couldn’t read this month’s bill: %@"),
+                      note)
     }
 
     /// 信控 / 网商银行额度不是 0 才写出来：大部分账号没有，写一行「¥0.00」只是噪声。
@@ -616,25 +640,24 @@ struct AccountSection: View {
 
     // MARK: - DeepSeek 余额
 
+    /// DeepSeek 的余额和本月消费。本月消费是倒算的——`期初余额 + 已登记的充值 - 当前余额`；
+    /// 算法、充值和「官网数字」都收进列标题右边那个信息按钮里解释（见 `usageInfoCard`）。
     @ViewBuilder
     private func balanceRows(_ balance: DeepSeekBalance) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if balance.balanceInfos.isEmpty {
                 Text(String(localized: "balance.empty", defaultValue: "No balance information."))
                     .font(BalanceCardStyle.messageFont)
                     .foregroundStyle(WhaleTheme.labelTint)
             } else {
                 ForEach(balance.balanceInfos) { info in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: info.amount(info.totalBalance))
-                            .font(BalanceCardStyle.amountFont)
-                            .foregroundStyle(WhaleTheme.contentTint)
-                            .monospacedDigit()
-                        Text(verbatim: breakdown(info))
-                            .font(BalanceCardStyle.captionFont)
-                            .foregroundStyle(WhaleTheme.labelTint)
-                            .monospacedDigit()
-                        usageRows(info)
+                    BalanceMoneyBlock(amount: info.amount(info.totalBalance),
+                                      spend: store.usage.spent(currency: info.currency)
+                                          .map(info.amount(cents:)),
+                                      spendLabel: spendLabel(month: store.usage.periodStart),
+                                      caption: breakdown(info),
+                                      spendNote: deepSeekSpendNote(info)) {
+                        usageInfoButton(info)
                     }
                 }
             }
@@ -655,67 +678,123 @@ struct AccountSection: View {
         return "\(granted) · \(toppedUp)"
     }
 
-    // MARK: - 本月消费（服务商 API）
-
-    /// 服务商自己的接口给的本月消费。和 DeepSeek 倒算的那一行同一个样子：
-    /// 小字说明月份、大一号的金额，来源和延迟写在 tooltip 里。
-    private func apiSpendRow(monthStart: Date, amount: String, help: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(String(format: String(localized: "usage.spent", defaultValue: "Spent in %@"),
-                        PricingFormatter.month(monthStart)))
-                .font(.system(size: 11))
-                .foregroundStyle(WhaleTheme.labelTint)
-            Text(verbatim: amount)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(WhaleTheme.contentTint)
-            Spacer(minLength: 4)
-        }
-        .help(help)
+    /// 本月消费从哪一天开始统计。用官网数字校准过就不再提示——那个数字本来就覆盖整月。
+    private func deepSeekSpendNote(_ info: DeepSeekBalance.BalanceInfo) -> String? {
+        guard store.usage.startedLate(currency: info.currency),
+              let since = store.usage.openingDate(currency: info.currency) else { return nil }
+        return String(format: String(localized: "usage.trackingSince",
+                                     defaultValue: "Tracking since %@"),
+                      PricingFormatter.monthDay(since))
     }
 
-    /// 账单查不到时的一行原因：余额照常显示，只把这一项为什么缺掉写清楚。
-    private func spendUnavailableRow(_ text: String) -> some View {
-        Text(text)
-            .font(BalanceCardStyle.captionFont)
-            .foregroundStyle(WhaleTheme.labelTint)
-            .fixedSize(horizontal: false, vertical: true)
+    /// 「本月消费」的列标题；月份跟随各家的账期（LithosAI 按 UTC，其他按北京时间）。
+    private func spendLabel(month: Date) -> String {
+        String(format: String(localized: "usage.spent", defaultValue: "Spent in %@"),
+               PricingFormatter.month(month))
     }
 
-    // MARK: - 本月消费
+    /// 阿里云的账单月份：账单没读到时也要写「本月」，所以用面板当前时刻兜底。
+    private var currentMonthStart: Date {
+        DeepSeekPricing.calendar.dateInterval(of: .month, for: snapshot.now)?.start ?? snapshot.now
+    }
 
-    /// 余额下面的一行：这个自然月花了多少。
+    // MARK: - 本月消费合计
+
+    /// 三家的本月消费按币种分别相加，挂在最后一张卡片下面。
     ///
-    /// 金额是倒算的——`期初余额 + 已登记的充值 - 当前余额`。它仅次于余额，所以字号放大一档；
-    /// 充值和「官网数字」都不常用，收进右边的信息按钮里解释（见 `usageInfoCard`）。
-    @ViewBuilder
-    private func usageRows(_ info: DeepSeekBalance.BalanceInfo) -> some View {
-        if let spent = store.usage.spent(currency: info.currency) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(String(format: String(localized: "usage.spent", defaultValue: "Spent in %@"),
-                                PricingFormatter.month(store.usage.periodStart)))
-                        .font(.system(size: 11))
-                        .foregroundStyle(WhaleTheme.labelTint)
-                    Text(verbatim: info.amount(cents: spent))
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+    /// 不做汇率换算：人民币只和人民币加，美元只和美元加，各写各的。合计只统计**已经配好**
+    /// 的服务商（DeepSeek 有 Key、LithosAI 开着、阿里云开着且填了 AccessKey）；
+    /// 配好但这次没拿到数字的（没登录、余额 / 账单接口失败）不猜，名字写在合计下面一行。
+    /// 只有一家有数字时整行不出现——那个数就是它卡片上的数，再写一遍只是占地方。
+    private var spendSummary: SpendSummary {
+        var cents: [String: Int] = [:]
+        var missing: [String] = []
+        var contributors = 0
+
+        // DeepSeek：余额拿到了，账本里每个币种的本月消费就都在。
+        if store.hasKey {
+            if case .loaded(let balance) = store.state {
+                let found = balance.balanceInfos.compactMap { info -> (String, Int)? in
+                    store.usage.spent(currency: info.currency).map { (info.currency, $0) }
+                }
+                for (currency, spent) in found {
+                    cents[currency, default: 0] += spent
+                }
+                if found.isEmpty {
+                    missing.append("DeepSeek")
+                } else {
+                    contributors += 1
+                }
+            } else if !store.isRefreshing {
+                // 刷新中先不算缺：卡片上正转着圈，数字马上就会回来。
+                missing.append("DeepSeek")
+            }
+        }
+
+        // LithosAI：本月消费按 USD 计。开关是用户自己打开的，所以只要开着却没拿到数字
+        // （没登录、登录过期、账单失败）就要在合计下面说明——不然这个数少了一截还看着像全的。
+        if lithos.enabled {
+            if case .loaded(let balance) = lithos.state, let spent = balance.monthSpendCents {
+                cents["USD", default: 0] += spent
+                contributors += 1
+            } else if !lithos.isRefreshing && !lithos.isSigningOut {
+                missing.append("LithosAI")
+            }
+        }
+
+        // 阿里云：币种跟着账单走，通常是 CNY。
+        if aliyun.enabled, aliyun.hasCredentials {
+            if case .loaded(let balance) = aliyun.state, let spend = balance.monthSpend {
+                cents[balance.currency, default: 0] += spend.cents
+                contributors += 1
+            } else if !aliyun.isRefreshing {
+                missing.append("Aliyun Cloud")
+            }
+        }
+
+        let totals = cents.map { SpendSummary.Total(currency: $0.key, cents: $0.value) }
+            .sorted {
+                let lhs = SpendSummary.rank($0.currency), rhs = SpendSummary.rank($1.currency)
+                return lhs == rhs ? $0.currency < $1.currency : lhs < rhs
+            }
+        return SpendSummary(totals: totals, missing: missing, contributors: contributors)
+    }
+
+    /// 合计这一行：左边是名目，右边是各币种的数，边缘和上面卡片的数字对齐。
+    private var spendTotalRow: some View {
+        let summary = spendSummary
+        return VStack(alignment: .leading, spacing: 3) {
+            BalanceCardSeparator()
+
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(String(localized: "spend.total.label", defaultValue: "Total this month"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(WhaleTheme.labelTint)
+
+                Spacer(minLength: 8)
+
+                ForEach(summary.totals) { total in
+                    Text(verbatim: total.text)
+                        .font(BalanceCardStyle.spendFont)
                         .monospacedDigit()
                         .foregroundStyle(WhaleTheme.contentTint)
-                    Spacer(minLength: 4)
-                    usageInfoButton(info)
-                }
-
-                if store.usage.startedLate(currency: info.currency),
-                   let since = store.usage.openingDate(currency: info.currency) {
-                    Text(String(format: String(localized: "usage.trackingSince",
-                                              defaultValue: "Tracking since %@"),
-                                PricingFormatter.monthDay(since)))
-                        .font(BalanceCardStyle.metaFont)
-                        .foregroundStyle(WhaleTheme.labelTint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
             .padding(.top, 2)
+
+            if !summary.missing.isEmpty {
+                Text(String(format: String(localized: "spend.total.missing", defaultValue: "Not counted: %@"),
+                            summary.missing.joined(separator: " · ")))
+                    .font(BalanceCardStyle.metaFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .padding(.horizontal, BalanceCardStyle.padding)
+        .help(String(localized: "spend.total.help",
+                     defaultValue: "Added up per currency; no exchange rate is applied."))
     }
 
     /// 信息按钮：打开说明弹层。检测到充值余额变大时，角上点一个橙点提醒。
@@ -1040,6 +1119,47 @@ struct AccountSection: View {
     private func refreshedLabel(_ date: Date) -> String {
         String(format: String(localized: "balance.updated", defaultValue: "Updated %@"),
                Self.timeFormatter.string(from: date))
+    }
+}
+
+/// 本月消费合计：按币种分开，只把拿得到的数字加起来。
+///
+/// 合计是界面上的最后一行，不是一笔新账单——它只做加法，不换汇，也不猜拿不到的数。
+private struct SpendSummary {
+    struct Total: Identifiable {
+        var currency: String
+        var cents: Int
+
+        var id: String { currency }
+
+        /// 例如 `¥27.26`。符号沿用各家的写法：USD 是 `$`，其余是 `¥`。
+        var text: String { Self.symbol(currency) + UsageLedger.amountText(cents: cents) }
+
+        static func symbol(_ currency: String) -> String {
+            currency.uppercased() == "USD" ? "$" : "¥"
+        }
+    }
+
+    var totals: [Total]
+    /// 已经配好、但这次没拿到本月消费的服务商名字。
+    var missing: [String]
+    /// 有几个服务商算进了 `totals`。
+    var contributors: Int
+
+    /// 至少两家有数字才值得单独写一行合计：只有一家、也没有人漏掉时，它和那张卡片上的数是同一个。
+    /// 只有一家但有人漏掉时仍然写出来——「未计入：…」得有地方落脚。
+    var isWorthShowing: Bool {
+        guard !totals.isEmpty else { return false }
+        return contributors >= 2 || !missing.isEmpty
+    }
+
+    /// 排序：人民币在前，美元其次，其余按代码排。
+    static func rank(_ currency: String) -> Int {
+        switch currency.uppercased() {
+        case "CNY": return 0
+        case "USD": return 1
+        default: return 2
+        }
     }
 }
 

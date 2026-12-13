@@ -298,10 +298,11 @@ spent = opening balance + recorded top-ups − current balance              (nor
 spent = official figure + top-ups since calibration + (balance then − balance now)   (calibrated)
 ```
 
-Both paths clamp at zero. The row is `usage.spent` + the amount, and it is deliberately the second
-largest type in the DeepSeek card (15 pt bold rounded, under the 17 pt balance). Everything the user
-has to fill in by hand lives behind the small info button, not in the card, because top-ups are rare
-and the explanation would otherwise make the panel taller than the screen.
+Both paths clamp at zero. The figure sits in the right-hand column of `BalanceMoneyBlock`, and it is
+deliberately the second largest type in the DeepSeek card (15 pt bold rounded, under the 17 pt
+balance). Everything the user has to fill in by hand lives behind the small info button, not in the
+card, because top-ups are rare and the explanation would otherwise make the panel taller than the
+screen.
 
 - **Cycle**: the Beijing-time calendar month (`DeepSeekPricing.calendar`), the same month the
   platform's usage page reports. The ledger rolls over on the first successful refresh on or after
@@ -364,11 +365,21 @@ The other two cards do not need an estimate, because both providers expose the n
   the bill query fails, and stores that failure as `monthSpendNote`. Billing data lags up to a day and
   the current cycle is for reference, so the row is a close estimate rather than the final invoice.
 
-Both rows are drawn by `AccountSection.apiSpendRow` — the same label and 15 pt amount as DeepSeek's
-estimate row — and share the `usage.spent` key. Their tooltips
+Both figures are drawn by `BalanceMoneyBlock` — the same 余额 / 本月消费 columns as DeepSeek's
+estimate — and share the `usage.spent` key. Their tooltips
 (`lithos.balance.spendHelp` / `aliyun.balance.spendHelp`) say where the number comes from and that it
 is billed rather than live, which is why neither card needs the DeepSeek info button. Nothing is
 persisted: the number is refetched with the balance every five minutes.
+
+`AccountSection.spendSummary` adds the three figures up **per currency** (CNY first, then USD, no
+exchange rate) and `spendTotalRow` draws the last row when at least two providers have a number, or
+when a provider that should have one is missing — with one provider and nothing missing the "total"
+would just repeat that card. A provider whose switch is on but whose number is missing (signed out,
+or the balance / bill request failed) is not estimated: its name is listed under the total as
+*Not counted*. DeepSeek without a key and Aliyun without an AccessKey are
+treated as not set up rather than missing, because their cards already ask for one and a fresh
+install should not open with a warning; the LithosAI switch, by contrast, is off by default, so
+turning it on is an explicit request and a signed-out card does get listed.
 
 ## 3. Build & run
 

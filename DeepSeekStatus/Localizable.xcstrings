@@ -426,6 +426,23 @@
         }
       }
     },
+    "balance.amount.label" : {
+      "comment" : "Provider card: the small label above the balance amount.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "余额"
+          }
+        }
+      }
+    },
     "balance.empty" : {
       "comment" : "Balance: the API returned no balance entries.",
       "localizations" : {
@@ -2346,6 +2363,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "周时段"
+          }
+        }
+      }
+    },
+    "spend.total.help" : {
+      "comment" : "Tooltip on the monthly total: it sums each currency separately instead of converting.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added up per currency; no exchange rate is applied."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按币种分别相加，不做汇率换算。"
+          }
+        }
+      }
+    },
+    "spend.total.label" : {
+      "comment" : "The last row of the account cards: this month’s spend added up across providers.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total this month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月消费合计"
+          }
+        }
+      }
+    },
+    "spend.total.missing" : {
+      "comment" : "Under the monthly total: providers that are set up but whose spend could not be read this time. %@ is a list of provider names separated by “ · ”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not counted: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未计入：%@"
           }
         }
       }

@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// 余额卡片里各服务商区块共用的排版。
+/// 余额卡片共用的排版。
 ///
-/// 卡片里并排放着 DeepSeek 和 LithosAI 两家的余额。如果两个区块各写各的字号和间距，
-/// 右对齐的边缘、名称到金额的距离很快就会走样，整张卡片看着就是散的；所以这里固定一套：
+/// 三张卡（DeepSeek / LithosAI / 阿里云）各写各的字号和间距，右对齐的边缘、名称到金额的距离
+/// 很快就会走样，整张卡片看着就是散的；所以这里固定一套：
 ///
-/// - 第一行：服务商名称，右侧贴边放这个服务商自己的控件（API Key、开关）；
-/// - 第二行：金额，大号粗体、等宽数字；
-/// - 金额下面可选一行说明（赠送 / 充值 之类）。
-///
-/// 两个区块因此有一个共同的节奏：名称行打头，金额行是视觉重点，控件始终贴右边缘，
-/// 中间的分隔线负责分组。
+/// - 卡片标题行（`ProviderCard`）：服务商名称，右侧贴边放这一家的控件（API Key、登录 /
+///   AccessKey）和开关；
+/// - 金额（`BalanceMoneyBlock`）：左右两列——余额在左、本月消费在右；列标题、金额、补充说明
+///   各有一档固定的字号，几家的数字因此落在同两条边线上；
+/// - 金额下面是说明：赠送 / 充值、统计起点、账单读不出来的原因。
 ///
 /// 字色沿用全局的 `WhaleTheme.contentTint` / `WhaleTheme.labelTint`：名称和金额是黑色，
 /// 标题、赠送 / 充值、刷新时间、状态文案统一一档灰，操作是链接蓝。层级只靠字号和字重拉开。
@@ -19,8 +18,12 @@ enum BalanceCardStyle {
     static let titleFont = Font.system(size: 11, weight: .semibold)
     /// 服务商名称（DeepSeek / LithosAI）。
     static let nameFont = Font.system(size: 11, weight: .semibold)
-    /// 金额。
+    /// 余额金额。
     static let amountFont = Font.system(size: 17, weight: .bold, design: .rounded)
+    /// 本月消费的金额。比余额小一号：两个数字要能一眼分主次，但共用同一把尺。
+    static let spendFont = Font.system(size: 15, weight: .bold, design: .rounded)
+    /// 余额 / 本月消费的列标题。
+    static let metricLabelFont = Font.system(size: 10.5)
     /// 金额下面的说明（赠送 / 充值）。
     static let captionFont = Font.system(size: 10)
     /// 登录中、出错之类的状态文案。
@@ -61,11 +64,122 @@ struct BalanceProviderBlock<Accessory: View, Content: View>: View {
     }
 }
 
+/// 一家服务商的「钱」：余额和本月消费并排，三张卡共用这一套排版。
+///
+/// 以前每张卡各写各的：余额一行、赠金一行、本月消费又单独一行，DeepSeek 的信息按钮还挂在
+/// 最右边——三个数字各站一个位置，卡片之间、卡片内部的左右边缘都对不上。这里把它们收进
+/// 同一副网格：
+///
+/// - 第一行是两个列标题「余额」「本月消费」，本月消费右边紧挨着信息按钮（只有 DeepSeek 有）；
+/// - 第二行是金额：余额在左、大一号；本月消费在右、小一号。两边都贴住卡片内容边缘，
+///   跨卡片看就是一左一右两条对齐的数字列；
+/// - 金额下面才是赠金 / 充值、统计起点、账单读不出来的原因这些补充说明。
+///
+/// 本月消费读不到时写「—」而不是整列消失：卡片高度、数字的位置都不会因为某一家账单失败
+/// 跳一下，原因由 `notes` 写在下面。
+struct BalanceMoneyBlock<Accessory: View>: View {
+    /// 已格式化好的余额，例如 `¥83.22`。
+    var amount: String
+    /// 已格式化好的本月消费；`nil` 时写「—」。
+    var spend: String?
+    /// 本月消费的列标题，例如「本月消费」/“Spent in December”。
+    var spendLabel: String
+    /// 本月消费从哪来的（账单接口 / 倒算），鼠标停在这两个文本上时显示。`nil` 不加泡泡。
+    var spendHelp: String? = nil
+    /// 余额下面的说明（赠送 / 充值、信控额度）。
+    var caption: String? = nil
+    /// 本月消费下面的一行短说明（例如「自 … 起统计」）。贴右边缘，跟它说的是哪一列对上。
+    var spendNote: String? = nil
+    /// 再往下的说明：账单读不出来的原因这类会长成好几行的文字，整行左对齐。
+    var note: String? = nil
+    /// 列标题右端的按钮位（DeepSeek 的「本月消费」说明）。其余卡传 `EmptyView()`。
+    @ViewBuilder var accessory: () -> Accessory
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(String(localized: "balance.amount.label", defaultValue: "Balance"))
+                    .font(BalanceCardStyle.metricLabelFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+
+                Spacer(minLength: 8)
+
+                Text(verbatim: spendLabel)
+                    .font(BalanceCardStyle.metricLabelFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .lineLimit(1)
+                    .modifier(OptionalHelp(text: spendHelp))
+
+                accessory()
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: amount)
+                    .font(BalanceCardStyle.amountFont)
+                    .foregroundStyle(WhaleTheme.contentTint)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Spacer(minLength: 8)
+
+                Text(verbatim: spend ?? "—")
+                    .font(BalanceCardStyle.spendFont)
+                    .foregroundStyle(spend == nil ? WhaleTheme.labelTint : WhaleTheme.contentTint)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .modifier(OptionalHelp(text: spendHelp))
+            }
+
+            if let caption {
+                Text(verbatim: caption)
+                    .font(BalanceCardStyle.captionFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let spendNote {
+                Text(verbatim: spendNote)
+                    .font(BalanceCardStyle.metaFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let note {
+                Text(verbatim: note)
+                    .font(BalanceCardStyle.metaFont)
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// 区块之间的细线。卡片底色本身很浅，用 `Divider()` 会偏重，这里自己画一条更淡的。
 struct BalanceCardSeparator: View {
     var body: some View {
         Rectangle()
             .fill(Color.primary.opacity(0.07))
             .frame(height: 1)
+    }
+}
+
+/// 有说明才挂 `.help`，没有就原样返回。
+///
+/// `.help("")` 会留下一个空泡泡，比没有更糟；SwiftUI 的 `.help` 又没有 optional 的写法，
+/// 所以在这里分一次支。
+private struct OptionalHelp: ViewModifier {
+    var text: String?
+
+    func body(content: Content) -> some View {
+        if let text {
+            content.help(text)
+        } else {
+            content
+        }
     }
 }
