@@ -2696,7 +2696,7 @@
       }
     },
     "usage.spent" : {
-      "comment" : "Provider cards: this month’s spend. %@ is a month name such as December.",
+      "comment" : "Provider cards: this month’s spend. English names the month (%@); Simplified Chinese says 本月消费 because only the current month is ever shown.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2707,7 +2707,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@消费"
+            "value" : "本月消费"
           }
         }
       }
