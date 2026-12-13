@@ -26,7 +26,8 @@ DeepSeekStatus/
 │   │   ├── AliyunBalance.swift        # Alibaba Cloud balance model + RPC signing client
 │   │   ├── AliyunBalanceStore.swift   # Alibaba Cloud balance state + AccessKey handling
 │   │   ├── KeychainStore.swift        # Keychain read/write + the DeepSeek API key
-│   │   ├── BalanceStore.swift         # DeepSeek balance state + refresh policy
+│   │   ├── BalanceStore.swift         # DeepSeek balance state + refresh policy + usage state
+│   │   ├── UsageLedger.swift          # Monthly spend back-calculated from the balance
 │   │   └── LithosBalanceStore.swift   # LithosAI balance state + WebKit sign-in
 │   ├── Support/
 │   │   ├── SVGPath.swift              # SVG path parser (incl. arcs → cubic Béziers)
@@ -105,7 +106,7 @@ half of the content. Owning the window fixes that:
   behaviour without handing over control of the geometry.
 
 Panel width is `PopoverView.width` (320 pt). Since the account area became one card per provider,
-the monthly calendar selection measures 1201 pt and the weekly grid 1046 pt; the existing
+the monthly calendar selection measures 1134 pt and the weekly grid 979 pt; the existing
 `StatusPanelContent` scroll fallback keeps the panel usable on shorter screens.
 
 ### 2.3 Pricing model
@@ -280,6 +281,63 @@ SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDr
   the release. Every release must upload `appcast.xml` as an asset, because `SUFeedURL` points at
   `releases/latest/download/appcast.xml`.
 
+### 2.10 Monthly spend (back-calculated from the balance)
+
+`Models/UsageLedger.swift` estimates the calendar month's spend, because the balance API only ever
+reports what is left:
+
+```
+spent = opening balance + recorded top-ups − current balance              (normal)
+spent = official figure + top-ups since calibration + (balance then − balance now)   (calibrated)
+```
+
+Both paths clamp at zero. The row is `usage.spent` + the amount, and it is deliberately the second
+largest type in the DeepSeek card (15 pt bold rounded, under the 17 pt balance). Everything the user
+has to fill in by hand lives behind the small info button, not in the card, because top-ups are rare
+and the explanation would otherwise make the panel taller than the screen.
+
+- **Cycle**: the Beijing-time calendar month (`DeepSeekPricing.calendar`), the same month the
+  platform's usage page reports. The ledger rolls over on the first successful refresh on or after
+  the 1st; no timer runs at midnight.
+- **Opening balance**: the last reading from the previous month when it is no more than
+  `boundaryGrace` (24 h) older than the month start, so a Mac that was asleep across midnight does
+  not lose the first hours. Otherwise the first reading of the month becomes the opening balance and
+  the card adds "Tracking since …", because the number cannot cover the whole month.
+- **Calibration**: the balance API gives no month-to-date figure, but the platform's usage page
+  does. The popover takes that number (`parseSpentAmount`, zero allowed) and stores a `Calibration`
+  holding the figure, the balance and the recorded-credit total at that moment. It supersedes the
+  opening-balance path: the official figure already includes everything up to that instant, so only
+  later top-ups and later balance movement are added. It also removes the mid-month "Tracking
+  since …" note, is cleared at a month rollover, and clears any detected top-up (that money is
+  already inside the official figure). Calibration needs a successful reading; the overlay only
+  exists while the store is `.loaded`.
+- **Top-ups**: spending only ever lowers `toppedUpBalance`, so an increase is a top-up the app was
+  not told about. That increase accumulates in `detected` — persisted, so a top-up made while the
+  app was closed is still noticed on the next launch — and the info button gets an orange dot while
+  the popover prefills the amount. Recording it is not optional: without the amount the balance
+  jump cancels real spending and `spent` clamps to 0. Prompts are dropped at a month rollover,
+  because that top-up is already part of the new month's opening balance; an increase seen on the
+  rollover sample is detected again by the same `record` call. Recording a top-up before the next
+  refresh bumps the `toppedUpBalance` baseline so the same top-up is not prompted twice.
+- **Popover**: `AccountSection` draws a scrim + card as an overlay on the card column. A real
+  SwiftUI/AppKit popover would be a separate window below the panel's `.statusBar` level, and it
+  would also count as "outside" to the panel's dismiss monitors. The overlay keeps the panel's
+  height and pointer handling intact; the pointer-down scrim and the × close it, and `hidePanel()`
+  closes it so it never survives a panel dismissal.
+- **Storage**: one JSON blob in `UserDefaults` (`deepSeekUsageLedger`). Amounts are integer cents
+  ("分"), never `Double`: the API hands out decimal strings, and integer cents keep the arithmetic
+  exact and the JSON round-trip stable. Changing the API key clears the ledger, because the next
+  key may belong to another account.
+- **Limits**: the ledger only sees balance movement. An expiring granted balance is
+  indistinguishable from spend, and a long stretch in which the app did not run cannot be split at
+  the month boundary (hence "Tracking since …"). Both are stated in the README FAQ instead of being
+  papered over.
+
+`./Tools/render-preview.sh usage` pins the arithmetic: the first reading, month rollover with and
+without a usable previous reading, top-up detection, recording a top-up (and recording it before the
+next refresh, which must not prompt again), discarding a stale prompt, calibration and its rollover,
+the JSON round trip, and both amount parsers.
+
 ## 3. Build & run
 
 ```bash
@@ -350,6 +408,7 @@ Renders the real SwiftUI views with `ImageRenderer`; no window, no screen record
 ./Tools/render-preview.sh measure      # print the natural size of each view
 ./Tools/render-preview.sh schedule     # pricing schedule self-check
 ./Tools/render-preview.sh rates        # provider price sheet self-check (fixed tiers stay fixed)
+./Tools/render-preview.sh usage        # monthly spend ledger self-check
 ./Tools/render-preview.sh aliyun       # Alibaba Cloud RPC signature self-check
 ./Tools/render-preview.sh candidates   # menu bar color candidate sheet
 ```
@@ -449,6 +508,29 @@ both sides, the Friday-evening-to-Monday-morning span, and time-zone independenc
 ...
 ✅ 时区无关性：周一 10:30 北京时间 = Peak hours（与本地时区无关）
 全部通过 ✅
+```
+
+`./Tools/render-preview.sh usage` covers the ledger arithmetic: the first reading (spend 0, and
+tracking starts mid-month), a balance drop (spend), a top-up discovered from `toppedUpBalance` — and
+the estimate collapsing to 0 until it is recorded — recording that top-up (the estimate recovers),
+a month rollover (the last reading becomes the opening balance; last month's top-ups, prompts and
+the calibration are dropped), a month-long gap (start over from the current balance), and the
+official-figure calibration (adopt the figure, keep counting from it, keep new top-ups out of the
+way):
+
+```
+✅ 第一次读数消费为 0
+✅ 余额 100 → 87.66 = 消费 12.34 — 1234
+✅ 充值余额 +100 → 发现充值 100 — 10000
+✅ 充值没登记时消费被抵掉
+✅ 登记充值后消费恢复为 12.34 — 1234
+✅ 先登记再刷新不会重复提示这笔充值
+✅ 账本 JSON 往返不变形
+✅ 校准后直接采用官网数字 — 5000
+✅ 校准后余额再降 1.00 = 51.00 — 5100
+...
+用量账本全部通过 ✅
+用量账本全部通过 ✅
 ```
 
 `balance` also renders `balance-both-hover.png`, which seeds `ProviderRateRows` with

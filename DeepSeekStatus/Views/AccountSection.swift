@@ -39,6 +39,22 @@ struct AccountSection: View {
     }()
 
     var body: some View {
+        cards
+            .overlay {
+                if store.isShowingUsageInfo, let info = usageInfoBalanceInfo {
+                    usageInfoOverlay(info)
+                }
+            }
+    }
+
+    /// 本月消费弹层对应的余额条目；余额还没拉到 / 已经失败时返回 nil（不画弹层）。
+    private var usageInfoBalanceInfo: DeepSeekBalance.BalanceInfo? {
+        guard let currency = store.usageInfoCurrency,
+              case .loaded(let balance) = store.state else { return nil }
+        return balance.balanceInfos.first { $0.currency == currency }
+    }
+
+    private var cards: some View {
         VStack(alignment: .leading, spacing: BalanceCardStyle.blockSpacing) {
             header
 
@@ -591,6 +607,7 @@ struct AccountSection: View {
                             .font(BalanceCardStyle.captionFont)
                             .foregroundStyle(WhaleTheme.labelTint)
                             .monospacedDigit()
+                        usageRows(info)
                     }
                 }
             }
@@ -609,6 +626,263 @@ struct AccountSection: View {
         let toppedUp = String(format: String(localized: "balance.toppedUp", defaultValue: "Topped up %@"),
                               info.amount(info.toppedUpBalance))
         return "\(granted) · \(toppedUp)"
+    }
+
+    // MARK: - 本月消费
+
+    /// 余额下面的一行：这个自然月花了多少。
+    ///
+    /// 金额是倒算的——`期初余额 + 已登记的充值 - 当前余额`。它仅次于余额，所以字号放大一档；
+    /// 充值和「官网数字」都不常用，收进右边的信息按钮里解释（见 `usageInfoCard`）。
+    @ViewBuilder
+    private func usageRows(_ info: DeepSeekBalance.BalanceInfo) -> some View {
+        if let spent = store.usage.spent(currency: info.currency) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(String(format: String(localized: "usage.spent", defaultValue: "Spent in %@"),
+                                PricingFormatter.month(store.usage.periodStart)))
+                        .font(.system(size: 11))
+                        .foregroundStyle(WhaleTheme.labelTint)
+                    Text(verbatim: info.amount(cents: spent))
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(WhaleTheme.contentTint)
+                    Spacer(minLength: 4)
+                    usageInfoButton(info)
+                }
+
+                if store.usage.startedLate(currency: info.currency),
+                   let since = store.usage.openingDate(currency: info.currency) {
+                    Text(String(format: String(localized: "usage.trackingSince",
+                                              defaultValue: "Tracking since %@"),
+                                PricingFormatter.monthDay(since)))
+                        .font(BalanceCardStyle.metaFont)
+                        .foregroundStyle(WhaleTheme.labelTint)
+                }
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    /// 信息按钮：打开说明弹层。检测到充值余额变大时，角上点一个橙点提醒。
+    private func usageInfoButton(_ info: DeepSeekBalance.BalanceInfo) -> some View {
+        Button { store.showUsageInfo(currency: info.currency) } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 12, weight: .medium))
+                if store.usage.detected[info.currency] != nil {
+                    Circle()
+                        .fill(WhaleTheme.peakAccent)
+                        .frame(width: 5.5, height: 5.5)
+                        .offset(x: 2, y: -1.5)
+                }
+            }
+            // 图标本身只有 12pt，点起来太窄；给一个稳定的命中区（不裁剪角上的橙点）。
+            .frame(width: 18, height: 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.link)
+        .help(String(localized: "usage.info.button", defaultValue: "About this month’s spend"))
+        .accessibilityLabel(Text(String(localized: "usage.info.button",
+                                        defaultValue: "About this month’s spend")))
+    }
+
+    // MARK: - 本月消费说明弹层
+
+    /// 弹层：说明倒算方式，并给出两个「补充」入口——官网的本月消费、充了多少钱。
+    ///
+    /// 蒙一层浅黑把后面的卡片压下去，点蒙层或右上角的 × 关闭；内容直接挂在账户区上，
+    /// 不改变面板高度（面板已经接近屏幕高度，内联展开会把整个面板推进滚动模式）。
+    private func usageInfoOverlay(_ info: DeepSeekBalance.BalanceInfo) -> some View {
+        ZStack {
+            Color.black.opacity(0.10)
+                .contentShape(Rectangle())
+                .onTapGesture { store.closeUsageInfo() }
+
+            usageInfoCard(info)
+                .padding(.horizontal, 8)
+        }
+    }
+
+    private func usageInfoCard(_ info: DeepSeekBalance.BalanceInfo) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                Text(String(localized: "usage.info.title", defaultValue: "This month’s spend"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(WhaleTheme.contentTint)
+                Spacer(minLength: 0)
+                Button { store.closeUsageInfo() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(WhaleTheme.labelTint)
+                        .frame(width: 14, height: 14)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "usage.info.close", defaultValue: "Close"))
+                .accessibilityLabel(Text(String(localized: "usage.info.close", defaultValue: "Close")))
+            }
+
+            Text(String(localized: "usage.info.intro",
+                        defaultValue: "The balance API only reports the current balance, so this number is worked out backwards: opening balance + recorded top-ups − balance now."))
+                .font(.system(size: 10))
+                .foregroundStyle(WhaleTheme.labelTint)
+                .fixedSize(horizontal: false, vertical: true)
+
+            BalanceCardSeparator()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "usage.info.official.title", defaultValue: "Official monthly spend"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(WhaleTheme.contentTint)
+
+                usageInfoField(symbol: info.symbol,
+                               placeholder: String(localized: "usage.info.official.placeholder",
+                                                   defaultValue: "Website figure"),
+                               text: $store.officialSpentDraft,
+                               buttonTitle: String(localized: "usage.info.official.save",
+                                                   defaultValue: "Use it"),
+                               submit: store.saveOfficialSpent)
+
+                Text(String(localized: "usage.info.official.hint",
+                            defaultValue: "Open the usage page on platform.deepseek.com, check this month’s spend, and enter it here; the month continues from that number."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let error = store.officialSpentError {
+                    Text(error)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(WhaleTheme.peakAccent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let date = store.usage.calibrationDate(currency: info.currency) {
+                    Text(String(format: String(localized: "usage.info.official.calibrated",
+                                              defaultValue: "Calibrated with the website figure from %@."),
+                                PricingFormatter.monthDay(date)))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(WhaleTheme.labelTint)
+                }
+            }
+
+            BalanceCardSeparator()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "usage.info.topUp.title", defaultValue: "Record a top-up"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(WhaleTheme.contentTint)
+
+                if let detected = store.usage.detected[info.currency] {
+                    HStack(alignment: .top, spacing: 5) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(WhaleTheme.peakAccent)
+                            .padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(format: String(localized: "usage.info.detected",
+                                                       defaultValue: "The balance rose %@; it is filled into the amount below."),
+                                        info.amount(cents: detected)))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(WhaleTheme.labelTint)
+                                .fixedSize(horizontal: false, vertical: true)
+                            linkButton(String(localized: "usage.info.detected.dismiss",
+                                              defaultValue: "Dismiss")) {
+                                store.dismissDetectedTopUp(currency: info.currency)
+                            }
+                        }
+                    }
+                }
+
+                usageInfoField(symbol: info.symbol,
+                               placeholder: String(localized: "usage.topUp.placeholder", defaultValue: "Amount"),
+                               text: $store.topUpDraft,
+                               buttonTitle: String(localized: "usage.topUp.add", defaultValue: "Add"),
+                               submit: store.addTopUp)
+
+                Text(String(localized: "usage.info.topUp.hint",
+                            defaultValue: "A top-up raises the balance; if it is not recorded, it eats into the estimate."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let error = store.topUpError {
+                    Text(error)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(WhaleTheme.peakAccent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                let recorded = store.usage.topUpList(currency: info.currency)
+                if !recorded.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "usage.topUp.recorded", defaultValue: "Recorded this month"))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(WhaleTheme.labelTint)
+                        ForEach(recorded) { entry in
+                            HStack(spacing: 8) {
+                                Text(verbatim: "\(PricingFormatter.monthDay(entry.date)) · \(info.amount(cents: entry.amount))")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(WhaleTheme.contentTint)
+                                    .monospacedDigit()
+                                Spacer(minLength: 0)
+                                linkButton(String(localized: "usage.topUp.remove", defaultValue: "Remove")) {
+                                    store.removeTopUp(entry.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            BalanceCardSeparator()
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(localized: "usage.info.why.title", defaultValue: "Why fill it in by hand"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(WhaleTheme.contentTint)
+                Text(String(localized: "usage.info.why.body",
+                            defaultValue: "The API returns one balance number — it cannot see individual calls or how much you topped up. Those two have to come from you."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .windowBackgroundColor))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.03))
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.20))
+        )
+    }
+
+    /// 弹层里的一个金额输入：币种符号 + 输入框 + 提交按钮。
+    private func usageInfoField(symbol: String,
+                                placeholder: String,
+                                text: Binding<String>,
+                                buttonTitle: String,
+                                submit: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            Text(verbatim: symbol)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(WhaleTheme.labelTint)
+            TextField(placeholder, text: text)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 10.5, design: .monospaced))
+                .controlSize(.small)
+                .onSubmit { submit() }
+            Button(buttonTitle, action: submit)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .font(.system(size: 10.5, weight: .semibold))
+        }
     }
 
     // MARK: - 失败

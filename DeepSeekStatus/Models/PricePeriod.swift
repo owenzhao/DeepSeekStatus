@@ -311,6 +311,16 @@ enum PricingFormatter {
         string(from: date, template: "yMMMM")
     }
 
+    /// 只有月份，例如 “September” / “9月”。用在「9月消费」这种地方。
+    static func month(_ date: Date) -> String {
+        string(from: date, template: "MMMM")
+    }
+
+    /// 月 + 日，例如 “Sep 14” / 「9月14日」。
+    static func monthDay(_ date: Date) -> String {
+        string(from: date, template: "MMMd")
+    }
+
     /// 把切换时刻描述成「today 14:00」「tomorrow 09:00」「Mon 09:00」。
     static func transitionDescription(_ date: Date, relativeTo now: Date) -> String {
         let calendar = DeepSeekPricing.calendar

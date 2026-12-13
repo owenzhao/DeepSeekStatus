@@ -22,7 +22,8 @@ worth answering without opening a browser tab. DeepSeek Status answers it with a
 
 Click the whale to open a panel with one card per provider. The **DeepSeek** card holds the current
 period, the price multiplier, a rate bar, a live countdown to the next switch and — once you paste an
-API key — the balance left on your account. An optional **LithosAI** card adds your prepaid credits,
+API key — the balance left on your account, plus an estimate of what you have spent this month,
+back-calculated from that balance. An optional **LithosAI** card adds your prepaid credits,
 the tier prices of every model it sells and its own sign-in. An optional **Aliyun Cloud** card adds
 your Alibaba Cloud account balance, read with a RAM AccessKey. Below the cards sit a monthly pricing
 calendar and a weekly schedule heat map. If you want, the countdown can also sit directly next to the
@@ -43,7 +44,7 @@ Cloud from an AccessKey — under one shared **Refresh**:
 | All three cards | Nothing yet, no requests |
 | :---: | :---: |
 | <img src="Preview/balance-both.png" width="330" alt="DeepSeek card with its period and balance, a LithosAI card with its balance and per-model prices, and the Aliyun Cloud card"> | <img src="Preview/balance-no-key.png" width="330" alt="Cards before an API key is entered"> |
-| *DeepSeek holds the period and balance; LithosAI its credits and one line per model — cheapest tier's price and speed; Aliyun Cloud waits for an AccessKey.* | *No key saved means the app never asks for a balance — every card sits idle until you add one: a DeepSeek API key, a LithosAI sign-in, or an Aliyun AccessKey.* |
+| *DeepSeek holds the period, balance and this month's spend; LithosAI its credits and one line per model — cheapest tier's price and speed; Aliyun Cloud waits for an AccessKey.* | *No key saved means the app never asks for a balance — every card sits idle until you add one: a DeepSeek API key, a LithosAI sign-in, or an Aliyun AccessKey.* |
 
 Each model only shows its cheapest tier, plus the single-user output speed the provider advertises.
 Hover a row and the rest of that model's tiers drop down in a bubble under it, always the same
@@ -60,6 +61,14 @@ The key editor and a failed refresh, straight in the DeepSeek card:
 | :---: | :---: |
 | <img src="Preview/balance-key-editor.png" width="330" alt="DeepSeek card with the API key field open"> | <img src="Preview/balance-failed.png" width="330" alt="DeepSeek card reporting a failed balance request"> |
 | *Enter, change or remove the key in place; it lives in the macOS Keychain, never in a plain-text file.* | *An expired key offers **Change API Key** right where it failed; a working key can be replaced too.* |
+
+The month's spend sits right under the balance, second only to it; the info button opens the
+explanation, the official figure from the website and the top-up log:
+
+| The spend popover | Same popover in dark mode |
+| :---: | :---: |
+| <img src="Preview/balance-usage-info.png" width="330" alt="DeepSeek card with the monthly spend popover open, showing the official figure and top-up fields"> | <img src="Preview/balance-usage-info-dark.png" width="330" alt="The same monthly spend popover in dark mode"> |
+| *Explains the back-calculation, takes the official figure from the website as a calibration, and keeps this month's top-ups editable.* | *The same popover in dark mode — the scrim keeps the cards behind it readable.* |
 
 The Aliyun Cloud card, with the AccessKey editor next to it:
 
@@ -164,6 +173,7 @@ menu bar extras.
 | **Left-click** the whale | Open / close the details panel |
 | **Right-click** the whale | Quick menu: preview peak, preview off-peak, follow live time, show countdown in the menu bar, quit |
 | **Account balance** | The panel always shows all three cards. The DeepSeek card's balance appears once an API key is saved. **Refresh** queries every enabled provider immediately; the time of the last successful refresh sits next to the button |
+| **Monthly spend** | Under the DeepSeek balance sits this calendar month's spend (Beijing time), estimated as *opening balance + top-ups you record − balance now*. The **info** button next to it explains the estimate, takes the official **this month's spend** from platform.deepseek.com as a calibration, and records top-ups. The API reports only the balance, so a top-up has to be entered by hand — otherwise it eats into the estimate |
 | **LithosAI card** | The card is always there; its switch decides whether the app checks the balance. With a session, the card shows the prepaid balance, **Sign out** and one price line per model it sells — its cheapest tier and advertised speed. Hover a line to see every tier of that model in a floating bubble. Turning the switch off stops the queries — the WebKit session is kept, so turning it back on does not ask you to sign in again. **Sign out** clears this app’s WebView website data, including OAuth sign-in cookies |
 | **Aliyun Cloud card** | The card is always there; its switch decides whether the app checks the balance. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one). The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
 | **Enter / Change API Key** | Opens the key field in the panel. The key is stored in the macOS Keychain; **Remove** deletes it |
@@ -177,7 +187,8 @@ The panel contains one card per provider, so everything about a provider sits in
 
 - **DeepSeek** — the current period and its price multiplier (`×1.0` / `×0.5`), a "current unit
   price" comparison bar, the countdown to the next switch plus how far through the current block you
-  are, and then the balance once an API key is saved (total, plus the granted / topped-up split);
+  are, and then the balance once an API key is saved (total, plus the granted / topped-up split),
+  followed by the month's spend estimate and an **info** button for the official figure and top-ups;
 - **LithosAI** — an on/off switch, the prepaid balance with **Sign out**, and one line per model it
   sells (Kimi K3, DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3-Flash): the cheapest tier on sale with its
   advertised speed, with the rest of that model's tiers in a hover bubble. All of it is a
@@ -224,7 +235,8 @@ and **Remove** in the panel deletes it. It is deliberately *not* wrapped in a se
 home-made encryption: the key to that would have to sit in the same Keychain anyway, which buys
 nothing. The Alibaba Cloud AccessKey lives there too, in two entries
 (`com.parussoft.DeepSeekStatus.aliyun`); only the ID and the secret are stored, and the secret is
-used to sign requests — it is never transmitted. The app also stores the normalized holiday cache and
+used to sign requests — it is never transmitted. The app also stores the normalized holiday cache, the
+local monthly-spend ledger (the balance readings behind the estimate and the top-ups you record) and
 the optional login item registration.
 
 ---
@@ -236,6 +248,18 @@ Only if you want the balance. Pricing works with no key: it reads the local cloc
 holiday schedule. If you paste a key into the panel, the app stores it in the Keychain and
 calls `GET /user/balance` to show what is left. That is the only DeepSeek endpoint it ever calls, and
 the balance is **account-wide**: every key of an account returns the same numbers.
+
+**How is the monthly spend calculated?**
+The balance API only reports what is left, so the app works backwards: *opening balance + top-ups you
+record − balance now*, for the calendar month in Beijing time (the same month the platform's usage
+page reports). A top-up has to be entered by hand, because the app cannot see individual API calls:
+without it the balance jumps up and the estimate collapses to ¥0.00. A rise in the **topped-up** part
+of the balance — spending only ever lowers it — puts an orange dot on the info button and prefills the
+amount. If you want the exact figure, open the info button and enter the **official monthly spend**
+shown on platform.deepseek.com: the month is calibrated to that number, and the estimate keeps
+counting from there. Two honest limits: an expiring granted balance looks like spend, and if the app
+has not run for a long stretch it cannot split that gap at the month boundary, so the card says
+*Tracking since …* instead of pretending the number covers the whole month.
 
 **Where is the API key stored, and how do I delete it?**
 In the macOS Keychain, as a generic password scoped to this app
@@ -302,7 +326,8 @@ Cloud altogether.
 
 **Which time zone is used?**
 Beijing time (`Asia/Shanghai`, UTC+8, no DST) always, no matter where your Mac is. This is
-deliberate: the pricing schedule is defined in Beijing time.
+deliberate: the pricing schedule is defined in Beijing time. The monthly spend estimate also rolls
+over at 00:00 Beijing time on the 1st.
 
 **Are Chinese public holidays handled?**
 Yes. DeepSeek Status downloads Apple’s public China holiday calendar directly, without reading or

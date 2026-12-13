@@ -586,6 +586,58 @@ func renderBalanceCards() {
                      width: 320, name: name)
     }
 
+    // 本月消费说明弹层：检测到一笔充值（输入框已预填）、本月已记录的一笔，以及官网数字入口。
+    let toppedUp = DeepSeekBalance(isAvailable: true,
+                                   balanceInfos: [.init(currency: "CNY",
+                                                        totalBalance: "210.00",
+                                                        grantedBalance: "10.00",
+                                                        toppedUpBalance: "200.00")])
+    let usageInfo = BalanceStore.preview(state: .loaded(toppedUp),
+                                         usage: .preview(opening: 11_000,
+                                                         current: 21_000,
+                                                         detected: 10_000,
+                                                         topUps: [.init(date: Date(),
+                                                                        currency: "CNY",
+                                                                        amount: 5_000)]))
+    usageInfo.showUsageInfo(currency: "CNY")
+    renderHosted(AccountSection(store: usageInfo,
+                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                                aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-usage-info")
+    renderHosted(AccountSection(store: usageInfo,
+                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                                aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, scheme: .dark, name: "balance-usage-info-dark")
+
+    // 官网数字校准过的样子：行里不再有「自哪天起统计」，弹层里写明校准日期。
+    let calibrated = BalanceStore.preview(usage: .preview(
+        current: 11_000,
+        calibration: .init(date: Date(), spent: 1_234, balance: 11_000, credits: 0)))
+    calibrated.showUsageInfo(currency: "CNY")
+    renderHosted(AccountSection(store: calibrated,
+                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                                aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-usage-calibrated")
+
+    // 月中才开始统计：金额下面多一行「从哪天开始统计」。
+    renderHosted(AccountSection(store: .preview(usage: .preview(opening: 12_234,
+                                                               current: 11_000,
+                                                               daysIntoMonth: 12)),
+                               lithos: .preview(), aliyun: .preview(),
+                               snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-usage-late")
+
     // 鼠标停在 Kimi K3 那行时的样子：全部档位在泡泡里摊开，各自带速度。
     renderHosted(AccountSection(store: .preview(),
                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
@@ -680,6 +732,134 @@ func checkAliyunSignature() {
     print(failures == 0 ? "阿里云签名全部通过 ✅" : "阿里云签名失败 \(failures) 项 ❌")
 }
 
+// MARK: - 本月消费账本自检
+
+/// 核对「用余额倒算本月消费」的账算得对不对。
+///
+/// 这套算法没有第二个数据源可以对账（余额接口只给一个余额），所以把几个关键场景钉死：
+/// 跨月怎么翻页、充值怎么发现、充值怎么补回倒算、隔太久没打开怎么重新开始。
+func checkUsage() {
+    let calendar = DeepSeekPricing.calendar
+
+    func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day,
+                                           hour: hour, minute: minute)) ?? Date()
+    }
+
+    func balance(total: String, granted: String = "0.00", toppedUp: String) -> DeepSeekBalance {
+        DeepSeekBalance(isAvailable: true,
+                        balanceInfos: [.init(currency: "CNY",
+                                             totalBalance: total,
+                                             grantedBalance: granted,
+                                             toppedUpBalance: toppedUp)])
+    }
+
+    func describe(_ value: Int?) -> String { value.map(String.init) ?? "nil" }
+
+    var failures = 0
+    func expect(_ condition: Bool, _ label: String, _ detail: String = "") {
+        print("\(condition ? "✅" : "❌") \(label)\(detail.isEmpty ? "" : " — \(detail)")")
+        if !condition { failures += 1 }
+    }
+
+    // 1. 第一次读数：期初就是当前余额，消费 0；月中才开始统计要注明起始日期。
+    var ledger = UsageLedger.empty
+    ledger.record(balance(total: "100.00", toppedUp: "100.00"), at: date(2026, 2, 10, 12, 0))
+    expect(ledger.spent(currency: "CNY") == 0, "第一次读数消费为 0")
+    expect(ledger.startedLate(currency: "CNY"), "第一次读数在月中 → 标注起始日期")
+
+    // 2. 余额下降就是消费。
+    ledger.record(balance(total: "87.66", toppedUp: "87.66"), at: date(2026, 2, 10, 18, 0))
+    expect(ledger.spent(currency: "CNY") == 1234, "余额 100 → 87.66 = 消费 12.34",
+           describe(ledger.spent(currency: "CNY")))
+
+    // 3. 充值余额变大就是充值；还没登记时消费会被抵成 0，所以必须提示用户登记。
+    ledger.record(balance(total: "187.66", toppedUp: "187.66"), at: date(2026, 2, 11, 9, 0))
+    expect(ledger.detected["CNY"] == 10000, "充值余额 +100 → 发现充值 100",
+           describe(ledger.detected["CNY"]))
+    expect(ledger.spent(currency: "CNY") == 0, "充值没登记时消费被抵掉")
+
+    // 4. 登记之后倒算恢复：期初 100 + 充值 100 - 当前 187.66 = 12.34。
+    ledger.addTopUp(currency: "CNY", amount: 10000, at: date(2026, 2, 11, 9, 1))
+    expect(ledger.spent(currency: "CNY") == 1234, "登记充值后消费恢复为 12.34",
+           describe(ledger.spent(currency: "CNY")))
+    expect(ledger.detected["CNY"] == nil, "登记之后不再提示充值")
+
+    // 5. 跨月：上个月最后一次读数变成新月的期初，上个月的充值不再计入。
+    ledger.record(balance(total: "50.00", toppedUp: "50.00"), at: date(2026, 2, 28, 23, 55))
+    ledger.record(balance(total: "49.00", toppedUp: "49.00"), at: date(2026, 3, 1, 0, 5))
+    expect(ledger.spent(currency: "CNY") == 100, "跨月后只算新月：50 → 49 = 1.00",
+           describe(ledger.spent(currency: "CNY")))
+    expect(ledger.topUpList(currency: "CNY").isEmpty, "跨月清掉上个月的充值")
+    expect(ledger.periodStart == date(2026, 3, 1, 0, 0), "统计月份切到 3 月")
+
+    // 6. 跨月时作废上个月没表态的充值提示：那笔钱已经在新月份的期初里了。
+    var rollover = UsageLedger.empty
+    rollover.record(balance(total: "100.00", toppedUp: "100.00"), at: date(2026, 2, 20, 12, 0))
+    rollover.record(balance(total: "200.00", toppedUp: "200.00"), at: date(2026, 2, 21, 12, 0))
+    expect(rollover.detected["CNY"] == 10000, "充值没登记时跨月前一直提示")
+    rollover.record(balance(total: "190.00", toppedUp: "190.00"), at: date(2026, 2, 28, 23, 0))
+    rollover.record(balance(total: "180.00", toppedUp: "180.00"), at: date(2026, 3, 1, 0, 5))
+    expect(rollover.detected["CNY"] == nil, "跨月作废上个月的充值提示")
+    expect(rollover.spent(currency: "CNY") == 1000, "跨月后以上个月最后一次读数为期初：190 → 180 = 1.00",
+           describe(rollover.spent(currency: "CNY")))
+
+    // 7. 先登记、后刷新：不能把同一笔充值再提示一遍。
+    var manual = UsageLedger.empty
+    manual.record(balance(total: "100.00", toppedUp: "100.00"), at: date(2026, 2, 10, 12, 0))
+    manual.addTopUp(currency: "CNY", amount: 10000, at: date(2026, 2, 10, 12, 1))
+    manual.record(balance(total: "200.00", toppedUp: "200.00"), at: date(2026, 2, 10, 12, 2))
+    expect(manual.detected["CNY"] == nil, "先登记再刷新不会重复提示这笔充值")
+    expect(manual.spent(currency: "CNY") == 0, "先登记再刷新：100 + 100 - 200 = 0",
+           describe(manual.spent(currency: "CNY")))
+
+    // 8. 隔了太久没打开：读数和月初差太远，不能拿它当期初，只能从现在开始。
+    var stale = UsageLedger.empty
+    stale.record(balance(total: "100.00", toppedUp: "100.00"), at: date(2026, 2, 3, 12, 0))
+    stale.record(balance(total: "80.00", toppedUp: "80.00"), at: date(2026, 4, 10, 12, 0))
+    expect(stale.spent(currency: "CNY") == 0, "隔了一个月才打开 → 从当前余额重新开始")
+    expect(stale.startedLate(currency: "CNY"), "重新开始要标注起始日期")
+
+    // 9. 落盘往返：账本存成 JSON 再读回来必须一模一样（金额是整数分，日期是 Double）。
+    let encoded = try? JSONEncoder().encode(manual)
+    let decoded = encoded.flatMap { try? JSONDecoder().decode(UsageLedger.self, from: $0) }
+    expect(decoded == manual, "账本 JSON 往返不变形")
+
+    // 10. 官网数字校准：填进去多少就从多少算，之后继续跟着余额走。
+    var calibrated = UsageLedger.empty
+    calibrated.record(balance(total: "100.00", toppedUp: "100.00"), at: date(2026, 2, 10, 12, 0))
+    calibrated.record(balance(total: "80.00", toppedUp: "80.00"), at: date(2026, 2, 10, 18, 0))
+    calibrated.calibrate(currency: "CNY", spent: 5_000, at: date(2026, 2, 10, 18, 5))
+    expect(calibrated.spent(currency: "CNY") == 5_000, "校准后直接采用官网数字",
+           describe(calibrated.spent(currency: "CNY")))
+    expect(!calibrated.startedLate(currency: "CNY"), "校准后不再提示月中开始统计")
+    calibrated.record(balance(total: "79.00", toppedUp: "79.00"), at: date(2026, 2, 11, 9, 0))
+    expect(calibrated.spent(currency: "CNY") == 5_100, "校准后余额再降 1.00 = 51.00",
+           describe(calibrated.spent(currency: "CNY")))
+    calibrated.record(balance(total: "179.00", toppedUp: "179.00"), at: date(2026, 2, 11, 12, 0))
+    expect(calibrated.detected["CNY"] == 10_000, "校准之后的充值照样能发现")
+    calibrated.addTopUp(currency: "CNY", amount: 10_000, at: date(2026, 2, 11, 12, 1))
+    expect(calibrated.spent(currency: "CNY") == 5_100, "校准后登记充值不影响消费",
+           describe(calibrated.spent(currency: "CNY")))
+    calibrated.record(balance(total: "170.00", toppedUp: "170.00"), at: date(2026, 2, 28, 23, 0))
+    expect(calibrated.spent(currency: "CNY") == 6_000, "校准后余额继续下降照常累加",
+           describe(calibrated.spent(currency: "CNY")))
+    calibrated.record(balance(total: "169.00", toppedUp: "169.00"), at: date(2026, 3, 1, 0, 5))
+    expect(calibrated.calibrationDate(currency: "CNY") == nil, "跨月清掉官网校准")
+    expect(calibrated.spent(currency: "CNY") == 100, "跨月后回到余额倒算：170 → 169 = 1.00",
+           describe(calibrated.spent(currency: "CNY")))
+
+    // 11. 手输金额：整数、千分位、小数、非法值；官网数字允许 0。
+    expect((try? UsageLedger.parseAmount("100")) == 10000, "金额 100 → 10000 分")
+    expect((try? UsageLedger.parseAmount("¥1,000.5")) == 100050, "金额 ¥1,000.5 → 100050 分")
+    expect((try? UsageLedger.parseAmount("0")) == nil, "0 不是合法充值")
+    expect((try? UsageLedger.parseAmount("abc")) == nil, "文字不是合法充值")
+    expect((try? UsageLedger.parseSpentAmount("0")) == 0, "官网本月消费可以是 0")
+    expect((try? UsageLedger.parseSpentAmount("12.34")) == 1234, "官网本月消费 12.34 → 1234 分")
+
+    print(failures == 0 ? "用量账本全部通过 ✅" : "用量账本失败 \(failures) 项 ❌")
+}
+
 // MARK: - 入口
 
 MainActor.assumeIsolated {
@@ -698,7 +878,10 @@ MainActor.assumeIsolated {
         renderBalanceCards()
     case "aliyun":
         checkAliyunSignature()
+    case "usage":
+        checkUsage()
     default:
         renderPreviewSet()
     }
 }
+

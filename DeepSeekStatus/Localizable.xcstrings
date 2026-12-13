@@ -2349,6 +2349,414 @@
           }
         }
       }
+    },
+    "usage.info.button" : {
+      "comment" : "DeepSeek card: tooltip and accessibility label of the info button next to the monthly spend.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About this month’s spend"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关于本月消费"
+          }
+        }
+      }
+    },
+    "usage.info.close" : {
+      "comment" : "DeepSeek card: close the monthly spend popover.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
+    "usage.info.detected" : {
+      "comment" : "DeepSeek card: a top-up was detected from the topped-up balance and prefilled. %@ is the amount.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The balance rose %@; it is filled into the amount below."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "余额增加了 %@，已填入下面的充值金额。"
+          }
+        }
+      }
+    },
+    "usage.info.detected.dismiss" : {
+      "comment" : "DeepSeek card: hide the detected top-up prompt because the increase was not a top-up.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "忽略"
+          }
+        }
+      }
+    },
+    "usage.info.intro" : {
+      "comment" : "DeepSeek card: explains how the monthly spend is estimated.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The balance API only reports the current balance, so this number is worked out backwards: opening balance + recorded top-ups − balance now."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "余额接口只返回当前余额，所以这个数是倒算的：期初余额 + 已记录的充值 − 当前余额。"
+          }
+        }
+      }
+    },
+    "usage.info.official.calibrated" : {
+      "comment" : "DeepSeek card: confirms the month was calibrated with the website figure. %@ is a date such as Dec 13.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrated with the website figure from %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已按官网 %@ 的数字校准。"
+          }
+        }
+      }
+    },
+    "usage.info.official.hint" : {
+      "comment" : "DeepSeek card: tells the user where to find the official monthly spend.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "\"Open the usage page on platform.deepseek.com, check this month’s spend, and enter it here; the month continues from that number.\""
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "到 platform.deepseek.com 的「用量信息」查看本月消费，填入后本月从它继续倒算。"
+          }
+        }
+      }
+    },
+    "usage.info.official.invalid" : {
+      "comment" : "DeepSeek card: the typed official monthly spend is not a number (zero is allowed).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the spend shown on the website (zero is allowed)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入官网显示的本月消费（可以是 0）。"
+          }
+        }
+      }
+    },
+    "usage.info.official.placeholder" : {
+      "comment" : "DeepSeek card: placeholder of the official monthly spend field.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website figure"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官网数字"
+          }
+        }
+      }
+    },
+    "usage.info.official.save" : {
+      "comment" : "DeepSeek card: calibrate the month with the typed official figure.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "填入"
+          }
+        }
+      }
+    },
+    "usage.info.official.title" : {
+      "comment" : "DeepSeek card: section title of the official monthly spend input.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Official monthly spend"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "官网本月消费"
+          }
+        }
+      }
+    },
+    "usage.info.title" : {
+      "comment" : "DeepSeek card: title of the monthly spend popover.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This month’s spend"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月消费"
+          }
+        }
+      }
+    },
+    "usage.info.topUp.hint" : {
+      "comment" : "DeepSeek card: why a top-up has to be recorded by hand.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A top-up raises the balance; if it is not recorded, it eats into the estimate."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充值会让余额变多；不补记回来，倒算的消费会被抵小。"
+          }
+        }
+      }
+    },
+    "usage.info.topUp.title" : {
+      "comment" : "DeepSeek card: section title of the top-up input.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record a top-up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记录充值"
+          }
+        }
+      }
+    },
+    "usage.info.why.body" : {
+      "comment" : "DeepSeek card: the reason manual input is unavoidable.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The API returns one balance number — it cannot see individual calls or how much you topped up. Those two have to come from you."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接口只给一个余额数字，看不到每笔调用，也看不到你充了多少；这两类数字只能手动补。"
+          }
+        }
+      }
+    },
+    "usage.info.why.title" : {
+      "comment" : "DeepSeek card: title of the explanation for manual input.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Why fill it in by hand"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为什么需要手动填写"
+          }
+        }
+      }
+    },
+    "usage.spent" : {
+      "comment" : "DeepSeek card: estimated spend for the calendar month. %@ is a month name such as December.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spent in %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@消费"
+          }
+        }
+      }
+    },
+    "usage.topUp.add" : {
+      "comment" : "DeepSeek card: save the top-up amount that was typed in.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加"
+          }
+        }
+      }
+    },
+    "usage.topUp.invalid" : {
+      "comment" : "DeepSeek card: the typed top-up amount is not a positive number.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an amount greater than zero."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入大于 0 的金额。"
+          }
+        }
+      }
+    },
+    "usage.topUp.placeholder" : {
+      "comment" : "DeepSeek card: placeholder of the top-up amount field.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "金额"
+          }
+        }
+      }
+    },
+    "usage.topUp.recorded" : {
+      "comment" : "DeepSeek card: header above the top-ups already recorded this month.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recorded this month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月已记录"
+          }
+        }
+      }
+    },
+    "usage.topUp.remove" : {
+      "comment" : "DeepSeek card: delete one recorded top-up.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
+          }
+        }
+      }
+    },
+    "usage.topUp.tooLarge" : {
+      "comment" : "DeepSeek card: the typed top-up amount is above the accepted maximum.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That amount is too large."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个金额太大了。"
+          }
+        }
+      }
+    },
+    "usage.trackingSince" : {
+      "comment" : "DeepSeek card: the month's spend is only tracked from this date (first launch, or the app did not run last month). %@ is a date such as Dec 13.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tracking since %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自%@起统计"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

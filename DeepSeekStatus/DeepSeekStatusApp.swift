@@ -413,6 +413,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func hidePanel() {
         removePanelDismissMonitors()
         panel?.orderOut(nil)
+        // 弹层是浮在账户区上的，面板收起后不该留着它，下次打开时重新从干净状态开始。
+        balance.closeUsageInfo()
         // 先让动画停下来，再摘视图树；两步都要，缺一不可。
         panelVisibility.isVisible = false
         panel?.contentView = NSView()

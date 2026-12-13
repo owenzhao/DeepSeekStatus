@@ -30,6 +30,9 @@ struct DeepSeekBalance: Codable, Equatable, Sendable {
 
         /// 给金额加上币种符号，例如 `¥110.00`。
         func amount(_ value: String) -> String { symbol + value }
+
+        /// 用「分」表示的金额，例如 1234 → `¥12.34`。消费由余额倒算出来，走这条路格式化。
+        func amount(cents: Int) -> String { symbol + UsageLedger.amountText(cents: cents) }
     }
 
     /// 预览 / 离屏渲染用的示例数据。

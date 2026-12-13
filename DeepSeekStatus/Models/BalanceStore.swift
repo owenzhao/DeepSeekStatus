@@ -37,6 +37,27 @@ final class BalanceStore: ObservableObject {
     /// 是否有请求在飞（用于禁用按钮、显示转圈）。
     @Published private(set) var isRefreshing = false
 
+    /// 本月消费账本。余额只说明还剩多少，消费靠它按自然月倒算（见 `UsageLedger`）。
+    @Published private(set) var usage: UsageLedger
+
+    /// 是否展开「本月消费」说明弹层（说明 + 官网数字校准 + 充值登记）。
+    @Published var isShowingUsageInfo = false
+
+    /// 弹层在解释哪个币种、给哪个币种记充值。
+    @Published private(set) var usageInfoCurrency: String?
+
+    /// 充值金额输入。
+    @Published var topUpDraft = ""
+
+    /// 充值金额的错误提示。
+    @Published private(set) var topUpError: String?
+
+    /// 官网「本月消费」输入。
+    @Published var officialSpentDraft = ""
+
+    /// 官网数字的错误提示。
+    @Published private(set) var officialSpentError: String?
+
     /// 是否展开「输入 / 更换 API Key」编辑器。
     @Published var isEditingKey = false
 
@@ -48,6 +69,9 @@ final class BalanceStore: ObservableObject {
 
     private let client: DeepSeekBalanceClient
     private let now: () -> Date
+    private let defaults: UserDefaults
+    /// 离屏渲染 / 预览时不要把账本写进用户的真实偏好。
+    private var persistsUsage = true
     /// 当前生效的 Key。缓存在内存里，避免每次刷新都去读钥匙串。
     private var apiKey: String?
     private var timer: Timer?
@@ -56,19 +80,25 @@ final class BalanceStore: ObservableObject {
     private var refreshToken = 0
 
     init(client: DeepSeekBalanceClient = DeepSeekBalanceClient(),
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init,
+         defaults: UserDefaults = .standard) {
         self.client = client
         self.now = now
+        self.defaults = defaults
+        self.usage = UsageLedger.load(from: defaults) ?? .empty
     }
 
     /// 预览 / 离屏渲染专用：不读钥匙串、不联网，直接摆出一个状态。
     static func preview(state: State = .loaded(.sample),
                         hasKey: Bool = true,
-                        lastRefreshed: Date? = Date()) -> BalanceStore {
+                        lastRefreshed: Date? = Date(),
+                        usage: UsageLedger = .preview()) -> BalanceStore {
         let store = BalanceStore()
         store.state = state
         store.hasKey = hasKey
         store.lastRefreshed = lastRefreshed
+        store.usage = usage
+        store.persistsUsage = false
         return store
     }
 
@@ -164,10 +194,35 @@ final class BalanceStore: ObservableObject {
         switch result {
         case .success(let balance):
             state = .loaded(balance)
-            lastRefreshed = now()
+            let timestamp = now()
+            lastRefreshed = timestamp
+            recordUsage(balance, at: timestamp)
         case .failure(let error):
             state = .failed(error)
+            // 余额都没了，说明弹层里的数字也无从核对，收起来避免留下一个过时的面板。
+            closeUsageInfo()
         }
+    }
+
+    /// 每次成功刷新都记一笔，跨月时账本自己翻页。
+    private func recordUsage(_ balance: DeepSeekBalance, at date: Date) {
+        var updated = usage
+        updated.record(balance, at: date)
+        guard updated != usage else { return }
+        usage = updated
+        persistUsage()
+    }
+
+    private func persistUsage() {
+        guard persistsUsage else { return }
+        usage.save(to: defaults)
+    }
+
+    /// 换了 API Key 就等于换了账户，旧的消费账本对不上，直接清掉重新开始。
+    private func resetUsage() {
+        usage = .empty
+        closeUsageInfo()
+        persistUsage()
     }
 
     private func installObservers() {
@@ -193,6 +248,7 @@ final class BalanceStore: ObservableObject {
 
     /// 展开编辑器，并预填当前 Key（方便在原 Key 上改）。
     func beginEditingKey() {
+        closeUsageInfo()
         keyDraft = apiKey ?? ""
         keyError = nil
         isEditingKey = true
@@ -214,11 +270,14 @@ final class BalanceStore: ObservableObject {
         case .failure(let error):
             keyError = error.errorDescription
         case .success:
+            // 换的是另一把 Key 时，余额账本属于另一个账户，必须从头统计。
+            let changesAccount = trimmed != apiKey
             apiKey = trimmed
             hasKey = true
             isEditingKey = false
             keyDraft = ""
             keyError = nil
+            if changesAccount { resetUsage() }
             // 换了 Key 必须立刻用新 Key 验证，并作废可能还在飞的那次旧请求。
             startRefresh(force: true)
         }
@@ -234,8 +293,75 @@ final class BalanceStore: ObservableObject {
         keyError = nil
         state = .noKey
         lastRefreshed = nil
+        resetUsage()
         // 作废还在飞的请求，别让它把结果写到「已经没有 Key」的状态上。
         refreshToken += 1
         isRefreshing = false
+    }
+
+    // MARK: - 本月消费与充值
+
+    /// 展开「本月消费」说明弹层。检测到余额变多时，把那一笔预填进充值输入框。
+    func showUsageInfo(currency: String) {
+        usageInfoCurrency = currency
+        topUpDraft = usage.detected[currency].map(UsageLedger.amountText(cents:)) ?? ""
+        officialSpentDraft = ""
+        officialSpentError = nil
+        topUpError = nil
+        isShowingUsageInfo = true
+    }
+
+    /// 收起弹层，并清掉没提交的输入。
+    func closeUsageInfo() {
+        isShowingUsageInfo = false
+        usageInfoCurrency = nil
+        topUpDraft = ""
+        officialSpentDraft = ""
+        topUpError = nil
+        officialSpentError = nil
+    }
+
+    /// 登记一笔充值，然后立刻刷新余额——充值后余额已经变多，倒算才马上对得上。
+    func addTopUp() {
+        guard let currency = usageInfoCurrency else { return }
+        do {
+            let amount = try UsageLedger.parseAmount(topUpDraft)
+            usage.addTopUp(currency: currency, amount: amount, at: now())
+            persistUsage()
+            closeUsageInfo()
+            refresh()
+        } catch let error as UsageLedger.AmountError {
+            topUpError = error.message
+        } catch {
+            topUpError = UsageLedger.AmountError.invalid.message
+        }
+    }
+
+    /// 用官网的「本月消费」校准这个月，之后继续按余额推算。
+    func saveOfficialSpent() {
+        guard let currency = usageInfoCurrency else { return }
+        do {
+            let spent = try UsageLedger.parseSpentAmount(officialSpentDraft)
+            usage.calibrate(currency: currency, spent: spent, at: now())
+            persistUsage()
+            closeUsageInfo()
+            refresh()
+        } catch let error as UsageLedger.AmountError {
+            officialSpentError = error.message
+        } catch {
+            officialSpentError = UsageLedger.AmountError.invalidSpent.message
+        }
+    }
+
+    /// 删掉记错的一笔。
+    func removeTopUp(_ id: UUID) {
+        usage.removeTopUp(id: id)
+        persistUsage()
+    }
+
+    /// 余额变多但不是充值（比如退款）：不再提示。
+    func dismissDetectedTopUp(currency: String) {
+        usage.dismissDetected(currency: currency)
+        persistUsage()
     }
 }
