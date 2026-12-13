@@ -565,7 +565,7 @@ func checkRates() {
 @MainActor
 func renderBalanceCards() {
     let cases: [(String, BalanceStore, LithosBalanceStore)] = [
-        ("balance-both", .preview(), .preview(enabled: true, state: .loaded("$24.94"))),
+        ("balance-both", .preview(), .preview(enabled: true, state: .loaded(.sample))),
         ("balance-deepseek-only", .preview(), .preview()),
         ("balance-no-key", .preview(state: .noKey, hasKey: false, lastRefreshed: nil), .preview()),
         ("balance-failed", .preview(state: .failed(.unauthorized)),
@@ -601,14 +601,14 @@ func renderBalanceCards() {
                                                                         amount: 5_000)]))
     usageInfo.showUsageInfo(currency: "CNY")
     renderHosted(AccountSection(store: usageInfo,
-                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                                lithos: .preview(enabled: true, state: .loaded(.sample)),
                                 aliyun: .preview(),
                                 snapshot: PricingSnapshot(now: Date()), period: .peak)
                     .padding(15)
                     .background(Color(nsColor: .windowBackgroundColor)),
                  width: 320, name: "balance-usage-info")
     renderHosted(AccountSection(store: usageInfo,
-                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                                lithos: .preview(enabled: true, state: .loaded(.sample)),
                                 aliyun: .preview(),
                                 snapshot: PricingSnapshot(now: Date()), period: .peak)
                     .padding(15)
@@ -621,7 +621,7 @@ func renderBalanceCards() {
         calibration: .init(date: Date(), spent: 1_234, balance: 11_000, credits: 0)))
     calibrated.showUsageInfo(currency: "CNY")
     renderHosted(AccountSection(store: calibrated,
-                                lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                                lithos: .preview(enabled: true, state: .loaded(.sample)),
                                 aliyun: .preview(),
                                 snapshot: PricingSnapshot(now: Date()), period: .peak)
                     .padding(15)
@@ -640,7 +640,7 @@ func renderBalanceCards() {
 
     // 鼠标停在 Kimi K3 那行时的样子：全部档位在泡泡里摊开，各自带速度。
     renderHosted(AccountSection(store: .preview(),
-                               lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                               lithos: .preview(enabled: true, state: .loaded(.sample)),
                                aliyun: .preview(),
                                snapshot: PricingSnapshot(now: Date()), period: .peak,
                                hoveredRate: "Kimi K3")
@@ -649,7 +649,7 @@ func renderBalanceCards() {
                  width: 320, name: "balance-both-hover")
 
     // 深色模式下再看一遍：卡片底色、分隔线都是按 primary 的透明度叠出来的，要确认还看得清。
-    renderHosted(AccountSection(store: .preview(), lithos: .preview(enabled: true, state: .loaded("$24.94")),
+    renderHosted(AccountSection(store: .preview(), lithos: .preview(enabled: true, state: .loaded(.sample)),
                               aliyun: .preview(),
                               snapshot: PricingSnapshot(now: Date()), period: .peak)
                     .padding(15)
@@ -671,6 +671,29 @@ func renderBalanceCards() {
                          .background(Color(nsColor: .windowBackgroundColor)),
                      width: 320, name: name)
     }
+
+    // 本月账单查不到（比如 AccessKey 没有 bss:DescribeBillList）：余额照常，只把原因写在下面。
+    var billUnavailable = AliyunBalance.sample
+    billUnavailable.monthSpend = nil
+    billUnavailable.monthSpendNote = AliyunBalanceError.forbidden.errorDescription
+    renderHosted(AccountSection(store: .preview(), lithos: .preview(),
+                                aliyun: .preview(enabled: true, state: .loaded(billUnavailable)),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-aliyun-spend-unavailable")
+
+    // LithosAI 的账单接口没读出来：同样只缺「本月消费」这一行。
+    let lithosSpendUnavailable = LithosBalance(amount: "$24.94", monthSpendCents: nil,
+                                               monthStart: Date(),
+                                               monthSpendNote: "LithosAI returned HTTP 500.")
+    renderHosted(AccountSection(store: .preview(),
+                                lithos: .preview(enabled: true, state: .loaded(lithosSpendUnavailable)),
+                                aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-lithos-spend-unavailable")
 
     // AccessKey 编辑器：两个输入框一起摆出来，看看排版。
     let aliyunEditor = AliyunBalanceStore.preview(enabled: true, state: .loaded(.sample))

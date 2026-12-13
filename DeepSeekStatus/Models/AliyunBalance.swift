@@ -5,6 +5,9 @@ import Foundation
 ///
 /// 接口是 `QueryAccountBalance`（BssOpenApi 2017-12-14）：没有业务参数，只要一组
 /// AccessKey 就能查到账号的可用额度。查询本身不计费，也不会产生任何账单。
+///
+/// 本月消费来自同一组接口的 `QueryBillOverview`：账单总览按产品列出这个账期的应付金额，
+/// 加起来就是控制台上「本月应付」的数。它是余额之外另一次只读查询，失败不影响余额。
 struct AliyunBalance: Equatable, Sendable {
 
     /// 可用额度：账号里现在能用的钱。
@@ -15,6 +18,19 @@ struct AliyunBalance: Equatable, Sendable {
     var mybankCreditAmount: String
     /// 币种：`CNY` / `USD` / `JPY`。
     var currency: String
+
+    /// 本月账单的应付金额。账单接口没查到时为 nil。
+    var monthSpend: MonthSpend? = nil
+    /// 账单接口失败的原因；余额本身不受影响。
+    var monthSpendNote: String? = nil
+
+    /// 某一账期的本月消费。
+    struct MonthSpend: Equatable, Sendable {
+        /// 账期所在月份的月初（北京时间）。
+        var periodStart: Date
+        /// 应付金额（分）。
+        var cents: Int
+    }
 
     /// 展示用的货币符号。官方目前只会返回人民币、美元、日元，前两个用不同的符号，
     /// 日元和人民币共用「¥」。
@@ -28,11 +44,23 @@ struct AliyunBalance: Equatable, Sendable {
     /// 给金额加上币种符号，例如 `¥110.00`。
     func amount(_ value: String) -> String { symbol + value }
 
+    /// 把「分」加上币种符号，例如 `¥12.34`。消费由账单金额换算成整数分，走这条路格式化。
+    func amount(cents: Int) -> String { symbol + UsageLedger.amountText(cents: cents) }
+
+    /// 把账单接口里的小数金额换成「分」。账单金额是两位小数，四舍五入到分。
+    static func cents(_ value: Decimal) -> Int {
+        var scaled = value * 100
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &scaled, 0, .plain)
+        return Int(NSDecimalNumber(decimal: rounded).int64Value)
+    }
+
     /// 预览 / 离屏渲染用的示例数据。
     static let sample = AliyunBalance(availableAmount: "1234.56",
                                       creditAmount: "0.00",
                                       mybankCreditAmount: "0.00",
-                                      currency: "CNY")
+                                      currency: "CNY",
+                                      monthSpend: MonthSpend(periodStart: Date(), cents: 6_540))
 }
 
 /// 查询阿里云余额失败的原因。
@@ -63,7 +91,7 @@ enum AliyunBalanceError: LocalizedError, Equatable {
                           defaultValue: "The AccessKey is invalid or the signature didn’t match.")
         case .forbidden:
             return String(localized: "aliyun.error.forbidden",
-                          defaultValue: "This AccessKey can’t read the account balance. Give its RAM user the AliyunBSSReadOnlyAccess policy (bss:DescribeAcccount).")
+                          defaultValue: "This AccessKey can’t read the account’s billing data. Give its RAM user the AliyunBSSReadOnlyAccess policy.")
         case .api(let code, let message):
             guard !message.isEmpty else {
                 return String(format: String(localized: "aliyun.error.api",
@@ -138,16 +166,18 @@ enum AliyunRPCSignature {
     }
 }
 
-/// 调用 `QueryAccountBalance` 的极简客户端。
+/// 调用 BssOpenApi 的极简客户端：账户余额，以及本月账单的应付金额。
 ///
-/// 刻意不引官方 SDK：一个 GET 请求而已，SDK 会把签名、重试、错误码映射一并带进来。
+/// 刻意不引官方 SDK：两个 GET 请求而已，SDK 会把签名、重试、错误码映射一并带进来。
 /// 签名自己算（见 `AliyunRPCSignature`），反而更好排查——签名对不上时能直接看到差在哪。
 struct AliyunBalanceClient {
 
     /// 费用与成本（BssOpenApi）的服务地址。
     static let endpoint = URL(string: "https://business.aliyuncs.com")!
-    /// 接口名。
-    static let action = "QueryAccountBalance"
+    /// 余额接口。
+    static let balanceAction = "QueryAccountBalance"
+    /// 账单总览接口：某个账期按产品汇总的应付金额。
+    static let billAction = "QueryBillOverview"
     /// 接口版本。
     static let version = "2017-12-14"
 
@@ -158,7 +188,41 @@ struct AliyunBalanceClient {
 
     /// 查询余额。失败时抛出 `AliyunBalanceError`。
     func fetchBalance(accessKeyID: String, accessKeySecret: String) async throws -> AliyunBalance {
-        let parameters = commonParameters(accessKeyID: accessKeyID)
+        let data = try await call(action: Self.balanceAction, fields: [:],
+                                  accessKeyID: accessKeyID, accessKeySecret: accessKeySecret)
+        guard let payload = try? JSONDecoder().decode(QueryResponse.self, from: data),
+              let balance = payload.balance else {
+            throw AliyunBalanceError.decoding
+        }
+        return balance
+    }
+
+    /// 查询某个账期的本月应付金额（分）。
+    ///
+    /// `billingCycle` 的格式是 `YYYY-MM`。账单总览按产品给出每个账期的 `PretaxAmount`（应付金额），
+    /// 加起来就是控制台「月账单概览」里的那个数；账单金额是 JSON 数字，这里换成整数分。
+    func fetchMonthSpend(accessKeyID: String,
+                         accessKeySecret: String,
+                         billingCycle: String) async throws -> Int {
+        let data = try await call(action: Self.billAction,
+                                  fields: ["BillingCycle": billingCycle],
+                                  accessKeyID: accessKeyID, accessKeySecret: accessKeySecret)
+        guard let payload = try? JSONDecoder().decode(BillResponse.self, from: data) else {
+            throw AliyunBalanceError.decoding
+        }
+        let total = (payload.data?.items?.item ?? []).reduce(Decimal.zero) { sum, item in
+            sum + item.pretaxAmount
+        }
+        return max(0, AliyunBalance.cents(total))
+    }
+
+    /// 发一次签名好的 GET 请求，返回状态码 200 的响应体；其它状态码翻译成 `AliyunBalanceError`。
+    private func call(action: String,
+                      fields: [String: String],
+                      accessKeyID: String,
+                      accessKeySecret: String) async throws -> Data {
+        var parameters = commonParameters(action: action, accessKeyID: accessKeyID)
+        parameters.merge(fields) { _, new in new }
         let query = AliyunRPCSignature.canonicalizedQueryString(parameters)
         let stringToSign = AliyunRPCSignature.stringToSign(method: "GET", query: query)
         let signature = AliyunRPCSignature.signature(accessKeySecret: accessKeySecret,
@@ -183,19 +247,17 @@ struct AliyunBalanceClient {
         }
 
         guard let http = response as? HTTPURLResponse else { throw AliyunBalanceError.decoding }
-        let payload = try? JSONDecoder().decode(QueryResponse.self, from: data)
         guard http.statusCode == 200 else {
-            throw Self.error(from: payload, status: http.statusCode)
+            throw Self.error(from: data, status: http.statusCode)
         }
-        guard let balance = payload?.balance else { throw AliyunBalanceError.decoding }
-        return balance
+        return data
     }
 
     /// 公共请求参数。`SignatureNonce` 每次都要不同（防重放），这里用 UUID。
-    private func commonParameters(accessKeyID: String) -> [String: String] {
+    private func commonParameters(action: String, accessKeyID: String) -> [String: String] {
         [
             "AccessKeyId": accessKeyID,
-            "Action": Self.action,
+            "Action": action,
             "Format": "JSON",
             "SignatureMethod": "HMAC-SHA1",
             "SignatureNonce": UUID().uuidString,
@@ -206,7 +268,8 @@ struct AliyunBalanceClient {
     }
 
     /// 把阿里云返回的错误码翻译成能直接显示的原因。
-    private static func error(from payload: QueryResponse?, status: Int) -> AliyunBalanceError {
+    private static func error(from data: Data, status: Int) -> AliyunBalanceError {
+        let payload = try? JSONDecoder().decode(QueryResponse.self, from: data)
         let code = payload?.code ?? ""
         let message = payload?.message ?? ""
 
@@ -215,8 +278,9 @@ struct AliyunBalanceClient {
             || code.contains("AuthenticationToken") || code.contains("SecurityToken") {
             return .invalidCredentials
         }
-        // Key 是好的，但这个调用方没有权限查余额：RAM 用户没给 `bss:DescribeAcccount`，
-        // 或者账号侧没开通这个接口。阿里云回的码是 `NotAuthorized` / `Forbidden.*`。
+        // Key 是好的，但这个调用方没有权限读费用数据：RAM 用户没给 `bss:Describe*` /
+        // `bssapi:Query*`（托管策略 `AliyunBSSReadOnlyAccess` 两者都含），或者账号侧没开通
+        // 这个接口。阿里云回的码是 `NotAuthorized` / `Forbidden.*`。
         if code.contains("NotAuthorized") || code.contains("Forbidden")
             || code.contains("NoPermission") || code.contains("AccessDenied") {
             return .forbidden
@@ -281,6 +345,57 @@ struct AliyunBalanceClient {
                 case creditAmount = "CreditAmount"
                 case mybankCreditAmount = "MybankCreditAmount"
                 case currency = "Currency"
+            }
+        }
+    }
+
+    /// 账单总览（`QueryBillOverview`）的返回结构。
+    ///
+    /// 只取 `Data.Items.Item[].PretaxAmount`：它是这笔账单的应付金额，按产品各一行；
+    /// 账期内的所有行相加就是控制台上的本月应付。金额在文档里是数字，也兼容字符串，
+    /// 因为别的 BssOpenApi 接口对同类字段有时给字符串。
+    private struct BillResponse: Decodable {
+        var data: Payload?
+
+        private enum CodingKeys: String, CodingKey {
+            case data = "Data"
+        }
+
+        struct Payload: Decodable {
+            var items: Items?
+
+            private enum CodingKeys: String, CodingKey {
+                case items = "Items"
+            }
+        }
+
+        struct Items: Decodable {
+            var item: [Item]?
+
+            private enum CodingKeys: String, CodingKey {
+                case item = "Item"
+            }
+        }
+
+        struct Item: Decodable {
+            var pretaxAmount: Decimal
+
+            private enum CodingKeys: String, CodingKey {
+                case pretaxAmount = "PretaxAmount"
+            }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                if let value = try? container.decode(Decimal.self, forKey: .pretaxAmount) {
+                    pretaxAmount = value
+                } else if let text = try? container.decode(String.self, forKey: .pretaxAmount),
+                          let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) {
+                    pretaxAmount = value
+                } else {
+                    throw DecodingError.dataCorruptedError(forKey: .pretaxAmount,
+                                                           in: container,
+                                                           debugDescription: "Missing PretaxAmount")
+                }
             }
         }
     }

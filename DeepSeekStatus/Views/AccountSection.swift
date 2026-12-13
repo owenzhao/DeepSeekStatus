@@ -6,9 +6,10 @@ import SwiftUI
 /// 一天一个价；阿里云要一组 AccessKey、只报一个余额——混在一张卡里就会互相干扰。
 /// 所以这里一家一张卡：
 ///
-/// - DeepSeek 卡：时段（Peak / Off-peak）、倍数、费率条、距下次切换的倒计时，接着是余额；
-/// - LithosAI 卡：开关、余额、三档报价；
-/// - 阿里云卡：开关、AccessKey、账户余额。
+/// - DeepSeek 卡：时段（Peak / Off-peak）、倍数、费率条、距下次切换的倒计时，接着是余额和
+///   倒算的本月消费；
+/// - LithosAI 卡：开关、余额、账单给的本月消费、三档报价；
+/// - 阿里云卡：开关、AccessKey、账户余额和本月账单。
 ///
 /// 时段和倍数以前散在面板顶部，和余额隔着半屏，现在都归到 DeepSeek 卡里；动画（水族箱）
 /// 仍在最上面，几家共用。
@@ -342,12 +343,27 @@ struct AccountSection: View {
                 .foregroundStyle(WhaleTheme.labelTint)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                lithosStateText
-                Spacer(minLength: 0)
-                lithosSessionButton
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    lithosStateText
+                    Spacer(minLength: 0)
+                    lithosSessionButton
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if case .loaded(let balance) = lithos.state {
+                    if let spent = balance.monthSpendText {
+                        apiSpendRow(monthStart: balance.monthStart, amount: spent,
+                                    help: String(localized: "lithos.balance.spendHelp",
+                                                 defaultValue: "Billed spend this month, grouped by the UTC day each request was served. Recent calls appear once they are billed."))
+                            .padding(.top, 2)
+                    } else if let note = balance.monthSpendNote {
+                        spendUnavailableRow(String(format: String(localized: "lithos.balance.spendUnavailable",
+                                                                  defaultValue: "Couldn’t read this month’s spend: %@"),
+                                                   note))
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -370,8 +386,8 @@ struct AccountSection: View {
                     .font(BalanceCardStyle.messageFont)
                     .foregroundStyle(WhaleTheme.labelTint)
             }
-        case .loaded(let amount):
-            Text(verbatim: amount)
+        case .loaded(let balance):
+            Text(verbatim: balance.amount)
                 .font(BalanceCardStyle.amountFont)
                 .foregroundStyle(WhaleTheme.contentTint)
                 .monospacedDigit()
@@ -473,6 +489,17 @@ struct AccountSection: View {
                             .font(BalanceCardStyle.captionFont)
                             .foregroundStyle(WhaleTheme.labelTint)
                             .monospacedDigit()
+                    }
+                    if let spend = balance.monthSpend {
+                        apiSpendRow(monthStart: spend.periodStart,
+                                    amount: balance.amount(cents: spend.cents),
+                                    help: String(localized: "aliyun.balance.spendHelp",
+                                                 defaultValue: "This month’s payable amount from the Alibaba Cloud bill. Billing data can lag up to a day."))
+                            .padding(.top, 2)
+                    } else if let note = balance.monthSpendNote {
+                        spendUnavailableRow(String(format: String(localized: "aliyun.balance.spendUnavailable",
+                                                                  defaultValue: "Couldn’t read this month’s bill: %@"),
+                                                   note))
                     }
 
                 case .failed(let error):
@@ -626,6 +653,33 @@ struct AccountSection: View {
         let toppedUp = String(format: String(localized: "balance.toppedUp", defaultValue: "Topped up %@"),
                               info.amount(info.toppedUpBalance))
         return "\(granted) · \(toppedUp)"
+    }
+
+    // MARK: - 本月消费（服务商 API）
+
+    /// 服务商自己的接口给的本月消费。和 DeepSeek 倒算的那一行同一个样子：
+    /// 小字说明月份、大一号的金额，来源和延迟写在 tooltip 里。
+    private func apiSpendRow(monthStart: Date, amount: String, help: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(String(format: String(localized: "usage.spent", defaultValue: "Spent in %@"),
+                        PricingFormatter.month(monthStart)))
+                .font(.system(size: 11))
+                .foregroundStyle(WhaleTheme.labelTint)
+            Text(verbatim: amount)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(WhaleTheme.contentTint)
+            Spacer(minLength: 4)
+        }
+        .help(help)
+    }
+
+    /// 账单查不到时的一行原因：余额照常显示，只把这一项为什么缺掉写清楚。
+    private func spendUnavailableRow(_ text: String) -> some View {
+        Text(text)
+            .font(BalanceCardStyle.captionFont)
+            .foregroundStyle(WhaleTheme.labelTint)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - 本月消费
@@ -998,7 +1052,7 @@ struct AccountSection: View {
 
 #Preview("账户 · 两家都开启") {
     AccountSection(store: .preview(),
-                   lithos: .preview(enabled: true, state: .loaded("$24.94")),
+                   lithos: .preview(enabled: true, state: .loaded(.sample)),
                    aliyun: .preview(),
                    snapshot: .init(now: Date()),
                    period: .offPeak)

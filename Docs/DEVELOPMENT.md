@@ -23,12 +23,12 @@ DeepSeekStatus/
 │   │   ├── HolidaySchedule.swift      # Apple ICS parsing + bundled holiday fallback
 │   │   ├── PricingStore.swift         # 1 Hz state source + user defaults
 │   │   ├── DeepSeekBalance.swift      # DeepSeek balance model + client
-│   │   ├── AliyunBalance.swift        # Alibaba Cloud balance model + RPC signing client
-│   │   ├── AliyunBalanceStore.swift   # Alibaba Cloud balance state + AccessKey handling
+│   │   ├── AliyunBalance.swift        # Aliyun balance/bill models + RPC signing client
+│   │   ├── AliyunBalanceStore.swift   # Aliyun balance/bill state + AccessKey handling
 │   │   ├── KeychainStore.swift        # Keychain read/write + the DeepSeek API key
 │   │   ├── BalanceStore.swift         # DeepSeek balance state + refresh policy + usage state
 │   │   ├── UsageLedger.swift          # Monthly spend back-calculated from the balance
-│   │   └── LithosBalanceStore.swift   # LithosAI balance state + WebKit sign-in
+│   │   └── LithosBalanceStore.swift   # LithosAI balance, billed spend + WebKit sign-in
 │   ├── Support/
 │   │   ├── SVGPath.swift              # SVG path parser (incl. arcs → cubic Béziers)
 │   │   ├── WhaleTheme.swift           # Brand colors and the per-scene palettes
@@ -217,9 +217,16 @@ is `en`.
   (BssOpenApi). It has no business parameters — the credentials are the only input, and the query is
   free. The response carries `Data.AvailableAmount`, `Data.CreditAmount`,
   `Data.MybankCreditAmount` and `Data.Currency`.
-- **Permission**: the RAM user behind the AccessKey needs `bss:DescribeAcccount` (or the managed
-  policy `AliyunBSSReadOnlyAccess`). Without it the API answers `NotAuthorized`, which the app maps
-  to its own "no permission" message — the key itself was accepted, so the signature is fine.
+- **Permission**: the RAM user behind the AccessKey needs `bss:DescribeAcccount` for the balance and
+  `bss:DescribeBillList` for the bill (the managed policy `AliyunBSSReadOnlyAccess` contains both).
+  Without them the API answers `NotAuthorized`, which the app maps to its own "no permission"
+  message — the key itself was accepted, so the signature is fine.
+- **Monthly bill**: `QueryBillOverview` (same version, `BillingCycle=YYYY-MM` in Beijing time) returns
+  one `Data.Items.Item` per product, each with `PretaxAmount` (应付金额). `fetchMonthSpend` sums them
+  into integer cents and the card shows the total as *Spent in …*. The bill query runs in parallel
+  with `QueryAccountBalance`: if it fails the card keeps the balance and writes the reason underneath;
+  only a balance failure fails the card. Billing data lags up to 24 hours and the current cycle is for
+  reference until the final bill, so this is the bill overview's number, not an invoice.
 - **No STS**: an STS credential (RAM role / temporary AccessKey) needs a `SecurityToken` parameter in
   the signed request. The app does not send one, so only long-lived AccessKeys work.
 - **Signature**: Alibaba Cloud's RPC signature is implemented in `AliyunRPCSignature` rather than
@@ -283,8 +290,8 @@ SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDr
 
 ### 2.10 Monthly spend (back-calculated from the balance)
 
-`Models/UsageLedger.swift` estimates the calendar month's spend, because the balance API only ever
-reports what is left:
+`Models/UsageLedger.swift` estimates **DeepSeek's** calendar month spend, because its balance API only
+ever reports what is left:
 
 ```
 spent = opening balance + recorded top-ups − current balance              (normal)
@@ -337,6 +344,31 @@ and the explanation would otherwise make the panel taller than the screen.
 without a usable previous reading, top-up detection, recording a top-up (and recording it before the
 next refresh, which must not prompt again), discarding a stale prompt, calibration and its rollover,
 the JSON round trip, and both amount parsers.
+
+### 2.11 Monthly spend from the providers' billing APIs
+
+The other two cards do not need an estimate, because both providers expose the number:
+
+- **LithosAI** — the console itself fetches `GET /api/billing/spend?start=YYYY-MM-DD&end=YYYY-MM-DD`
+  on its billing page. It answers `{ "days": [{ "day", "modelId", "apiKeyId", "nanos", … }], "start",
+  "end" }`; `LithosBalanceStore` sums `nanos` over the current **UTC** calendar month (the console
+  groups spending by the UTC day a request was served) and rounds to cents (1 cent = 10,000,000
+  nanos). It reuses the WebKit session cookies and the `X-Console-Csrf` header of `/api/me` and
+  `/api/billing`. When that summary says the organization is not billed yet (`billed == false`), the
+  spend request is skipped and the row is `$0.00`. The endpoint is not documented — it was read from
+  the console bundle — so it may change; a failure leaves the balance intact and writes the reason
+  under it, while a 401 still signs the card out.
+- **Alibaba Cloud** — `QueryBillOverview` (BssOpenApi 2017-12-14) with `BillingCycle=YYYY-MM` (Beijing
+  time) returns one `Data.Items.Item` per product, each carrying `PretaxAmount` (应付金额). The client
+  sums those into integer cents. It runs concurrently with the balance query, keeps the balance if
+  the bill query fails, and stores that failure as `monthSpendNote`. Billing data lags up to a day and
+  the current cycle is for reference, so the row is a close estimate rather than the final invoice.
+
+Both rows are drawn by `AccountSection.apiSpendRow` — the same label and 15 pt amount as DeepSeek's
+estimate row — and share the `usage.spent` key. Their tooltips
+(`lithos.balance.spendHelp` / `aliyun.balance.spendHelp`) say where the number comes from and that it
+is billed rather than live, which is why neither card needs the DeepSeek info button. Nothing is
+persisted: the number is refetched with the balance every five minutes.
 
 ## 3. Build & run
 

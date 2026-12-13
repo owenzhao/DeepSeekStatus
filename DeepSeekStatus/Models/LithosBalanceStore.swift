@@ -2,13 +2,40 @@ import AppKit
 import Foundation
 import WebKit
 
+/// LithosAI 控制台里的余额，以及账单接口给的本月消费。
+///
+/// 余额来自 `GET /api/billing` 的 `balanceNanos`；本月消费来自
+/// `GET /api/billing/spend` 的每日 `nanos` 之和。两者都按 USD 计，金额存成「分」，
+/// 和 DeepSeek 那边的格式化方式一致。
+struct LithosBalance: Equatable, Sendable {
+    /// 已格式化的余额，例如 `$24.94`。
+    var amount: String
+    /// 账单里本月已出账的消费（美元分）；查不到时为 nil。
+    var monthSpendCents: Int?
+    /// 账期所在月份的月初（UTC）。界面用它写「Spent in December」。
+    var monthStart: Date
+    /// 账单查询失败的原因；余额本身不受影响。
+    var monthSpendNote: String?
+
+    /// 显示用的消费金额，例如 `$12.34`。
+    var monthSpendText: String? {
+        monthSpendCents.map { "$" + UsageLedger.amountText(cents: $0) }
+    }
+
+    /// 预览 / 离屏渲染用的示例数据。
+    static var sample: LithosBalance {
+        LithosBalance(amount: "$24.94", monthSpendCents: 320, monthStart: Date(),
+                      monthSpendNote: nil)
+    }
+}
+
 /// LithosAI 控制台余额。登录状态只保存在 WebKit 的默认网站数据存储中。
 @MainActor
 final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate, NSWindowDelegate, URLSessionTaskDelegate {
     enum State {
         case signedOut
         case loading
-        case loaded(String)
+        case loaded(LithosBalance)
         case failed(String)
     }
 
@@ -104,14 +131,14 @@ final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate
         requestID += 1
         let currentID = requestID
         Task {
-            let result: Result<String, Error>
+            let result: Result<LithosBalance, Error>
             do { result = .success(try await fetchBalance()) }
             catch { result = .failure(error) }
             guard currentID == requestID, enabled else { return }
             isRefreshing = false
             switch result {
-            case .success(let amount):
-                state = .loaded(amount)
+            case .success(let balance):
+                state = .loaded(balance)
                 hasSession = true
                 lastRefreshed = Date()
                 shouldAutomaticallySignIn = true
@@ -207,7 +234,7 @@ final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate
         }
     }
 
-    private func fetchBalance() async throws -> String {
+    private func fetchBalance() async throws -> LithosBalance {
         let cookies = await withCheckedContinuation { continuation in
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
         }
@@ -226,8 +253,17 @@ final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate
         let client = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         defer { client.finishTasksAndInvalidate() }
 
-        func get(_ path: String, organizationID: String? = nil) async throws -> [String: Any] {
-            var request = URLRequest(url: Self.console.appending(path: path))
+        func get(_ path: String,
+                 organizationID: String? = nil,
+                 query: [String: String] = [:]) async throws -> [String: Any] {
+            var components = URLComponents(url: Self.console.appending(path: path),
+                                           resolvingAgainstBaseURL: false)
+            if !query.isEmpty {
+                components?.queryItems = query.sorted { $0.key < $1.key }
+                    .map { URLQueryItem(name: $0.key, value: $0.value) }
+            }
+            guard let url = components?.url else { throw LithosError.invalidResponse }
+            var request = URLRequest(url: url)
             request.httpMethod = "GET"
             request.timeoutInterval = 15
             request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -261,15 +297,79 @@ final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate
         guard let raw = billing["balanceNanos"],
               let nanos = Decimal(string: String(describing: raw)) else { throw LithosError.invalidResponse }
         let dollars = NSDecimalNumber(decimal: nanos).dividing(by: 1_000_000_000)
+        let amount: String
         if nanos > 0 && nanos < 10_000_000 {
-            return String(localized: "lithos.balance.subcent", defaultValue: "Less than $0.01")
+            amount = String(localized: "lithos.balance.subcent", defaultValue: "Less than $0.01")
+        } else {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .currency
+            formatter.currencyCode = "USD"
+            formatter.locale = Locale(identifier: "en_US")
+            guard let text = formatter.string(from: dollars) else { throw LithosError.invalidResponse }
+            amount = text
         }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = "USD"
-        formatter.locale = Locale(identifier: "en_US")
-        guard let amount = formatter.string(from: dollars) else { throw LithosError.invalidResponse }
-        return amount
+
+        // 本月消费走控制台自己的账单接口。它和余额是两个请求：账单读不到时余额照样显示，
+        // 只是多一行原因；只有会话失效（401）才算整次刷新失败。
+        let month = Self.utcMonthRange(for: Date())
+        var balance = LithosBalance(amount: amount, monthSpendCents: nil,
+                                    monthStart: month.start, monthSpendNote: nil)
+        // 组织还没开始计费（控制台显示「Nothing it uses is charged」）时不必问账单，本月就是 0。
+        if (billing["billed"] as? Bool) ?? true {
+            do {
+                let spend = try await get("api/billing/spend", organizationID: organizationID,
+                                          query: ["start": Self.spendDayFormatter.string(from: month.start),
+                                                  "end": Self.spendDayFormatter.string(from: month.end)])
+                balance.monthSpendCents = try Self.monthSpendCents(from: spend)
+            } catch LithosError.signedOut {
+                throw LithosError.signedOut
+            } catch {
+                balance.monthSpendNote = error.localizedDescription
+            }
+        } else {
+            balance.monthSpendCents = 0
+        }
+        return balance
+    }
+
+    /// 账单里的每日消费按 UTC 日期分组，所以「本月」也按 UTC 自然月算：
+    /// 从本月 1 日 00:00 UTC 到今天（含）的 UTC 日期。
+    private static func utcMonthRange(for date: Date) -> (start: Date, end: Date) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let start = calendar.dateInterval(of: .month, for: date)?.start ?? date
+        return (start, calendar.startOfDay(for: date))
+    }
+
+    /// `/api/billing/spend` 请求里的日期格式（UTC，`YYYY-MM-DD`）。
+    private static let spendDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    /// 把 `/api/billing/spend` 返回的每日金额（`nanos`）加总成「分」。
+    ///
+    /// 接口按「天 + 模型 + Key」给出多行，一行一天里用到的一个模型；这里只关心总额，
+    /// 把每一天、每个模型的 nanos 全部加起来。1 分 = 10,000,000 nanos。
+    /// `days` 缺失时按「接口没按约定返回」处理，而不是悄悄给出 0。
+    static func monthSpendCents(from payload: [String: Any]) throws -> Int {
+        guard let rows = payload["days"] as? [[String: Any]] else {
+            throw LithosError.invalidResponse
+        }
+        let total = rows.reduce(Int64(0)) { sum, row in
+            sum + Self.nanos(row["nanos"])
+        }
+        guard total > 0 else { return 0 }
+        return Int((total + 5_000_000) / 10_000_000)
+    }
+
+    private static func nanos(_ value: Any?) -> Int64 {
+        if let number = value as? NSNumber { return number.int64Value }
+        if let text = value as? String, let number = Int64(text) { return number }
+        return 0
     }
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,

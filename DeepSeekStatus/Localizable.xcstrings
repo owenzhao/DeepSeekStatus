@@ -86,6 +86,42 @@
         }
       }
     },
+    "aliyun.balance.spendHelp" : {
+      "comment" : "Aliyun card: tooltip on the monthly spend, explaining where the number comes from.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This month’s payable amount from the Alibaba Cloud bill. Billing data can lag up to a day."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阿里云账单里本月的应付金额；账单数据最多延迟一天。"
+          }
+        }
+      }
+    },
+    "aliyun.balance.spendUnavailable" : {
+      "comment" : "Aliyun card: the monthly bill could not be read. %@ is the reason.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read this month’s bill: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读不到本月账单：%@"
+          }
+        }
+      }
+    },
     "aliyun.error.api" : {
       "comment" : "Aliyun balance: the error Alibaba Cloud returned, without a message. %@ is the error code.",
       "localizations" : {
@@ -138,18 +174,19 @@
       }
     },
     "aliyun.error.forbidden" : {
-      "comment" : "Aliyun balance: the AccessKey is valid but its RAM user has no permission to read the balance.",
+      "comment" : "Aliyun: the AccessKey is valid but its RAM user has no permission to read the account’s billing data.",
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This AccessKey can’t read the account balance. Give its RAM user the AliyunBSSReadOnlyAccess policy (bss:DescribeAcccount)."
+            "value" : "This AccessKey can’t read the account’s billing data. Give its RAM user the AliyunBSSReadOnlyAccess policy."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这个 AccessKey 没有查询账户余额的权限。请给它的 RAM 用户加上 AliyunBSSReadOnlyAccess 策略（bss:DescribeAcccount）。"
+            "value" : "这个 AccessKey 没有读取账户费用数据的权限。请给它的 RAM 用户加上 AliyunBSSReadOnlyAccess 策略。"
           }
         }
       }
@@ -1357,6 +1394,22 @@
         }
       }
     },
+    "lithos.balance.signedOut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to LithosAI."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请登录 LithosAI。"
+          }
+        }
+      }
+    },
     "lithos.balance.signIn" : {
       "localizations" : {
         "en" : {
@@ -1369,6 +1422,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "登录"
+          }
+        }
+      }
+    },
+    "lithos.balance.signingOut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing out…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在退出登录…"
           }
         }
       }
@@ -1421,34 +1490,38 @@
         }
       }
     },
-    "lithos.balance.signedOut" : {
+    "lithos.balance.spendHelp" : {
+      "comment" : "LithosAI card: tooltip on the monthly spend, explaining where the number comes from.",
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to LithosAI."
+            "value" : "Billed spend this month, grouped by the UTC day each request was served. Recent calls appear once they are billed."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请登录 LithosAI。"
+            "value" : "本月已出账的消费，按请求发生当天的 UTC 日期归入；最近的请求要等出账后才会出现。"
           }
         }
       }
     },
-    "lithos.balance.signingOut" : {
+    "lithos.balance.spendUnavailable" : {
+      "comment" : "LithosAI card: the monthly spend could not be read. %@ is the reason.",
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Signing out…"
+            "value" : "Couldn’t read this month’s spend: %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在退出登录…"
+            "value" : "读不到本月消费：%@"
           }
         }
       }
@@ -2623,7 +2696,7 @@
       }
     },
     "usage.spent" : {
-      "comment" : "DeepSeek card: estimated spend for the calendar month. %@ is a month name such as December.",
+      "comment" : "Provider cards: this month’s spend. %@ is a month name such as December.",
       "localizations" : {
         "en" : {
           "stringUnit" : {

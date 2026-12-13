@@ -28,6 +28,16 @@ final class AliyunBalanceStore: ObservableObject {
     /// 自动刷新间隔。
     static let refreshInterval: TimeInterval = 5 * 60
 
+    /// 账期的写法（`YYYY-MM`）。账期和 DeepSeek 的用量页一样按北京时间自然月。
+    private static let billingCycleFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = DeepSeekPricing.calendar
+        formatter.timeZone = DeepSeekPricing.timeZone
+        formatter.dateFormat = "yyyy-MM"
+        return formatter
+    }()
+
     private static let enabledKey = "aliyunBalanceEnabled"
 
     /// 要不要去查阿里云的余额。默认开：没有 AccessKey 时本来一个请求都不会发，
@@ -168,26 +178,55 @@ final class AliyunBalanceStore: ObservableObject {
     }
 
     private func performRefresh(token: Int, credentials: (id: String, secret: String)) async {
+        // 余额和本月账单一起查：账单慢一点（或没权限）不该把余额也一起拖住。
+        let now = Date()
+        let periodStart = DeepSeekPricing.calendar.dateInterval(of: .month, for: now)?.start ?? now
+        let billingCycle = Self.billingCycleFormatter.string(from: periodStart)
+        async let spendOutcome = monthSpendResult(credentials: credentials, billingCycle: billingCycle)
+
         let result: Result<AliyunBalance, AliyunBalanceError>
         do {
             result = .success(try await client.fetchBalance(accessKeyID: credentials.id,
-                                                             accessKeySecret: credentials.secret))
+                                                            accessKeySecret: credentials.secret))
         } catch let error as AliyunBalanceError {
             result = .failure(error)
         } catch {
             result = .failure(.network(error.localizedDescription))
         }
 
+        let spend = await spendOutcome
+
         // 请求期间换过 AccessKey（或又发起了新的刷新）：这次结果已经过时，直接丢掉。
         guard token == refreshToken else { return }
 
         isRefreshing = false
         switch result {
-        case .success(let balance):
+        case .success(var balance):
+            switch spend {
+            case .success(let cents):
+                balance.monthSpend = .init(periodStart: periodStart, cents: cents)
+            case .failure(let error):
+                // 余额已经拿到了，账单读不到只是少一行说明，不把整张卡判成失败。
+                balance.monthSpendNote = error.errorDescription
+            }
             state = .loaded(balance)
             lastRefreshed = Date()
         case .failure(let error):
             state = .failed(error)
+        }
+    }
+
+    /// 账单查询失败不能拖累余额，所以先把错误收进 `Result`。
+    private func monthSpendResult(credentials: (id: String, secret: String),
+                                  billingCycle: String) async -> Result<Int, AliyunBalanceError> {
+        do {
+            return .success(try await client.fetchMonthSpend(accessKeyID: credentials.id,
+                                                             accessKeySecret: credentials.secret,
+                                                             billingCycle: billingCycle))
+        } catch let error as AliyunBalanceError {
+            return .failure(error)
+        } catch {
+            return .failure(.network(error.localizedDescription))
         }
     }
 
