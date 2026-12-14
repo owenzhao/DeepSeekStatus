@@ -9,10 +9,10 @@ import SwiftUI
 ///   AccessKey）和开关；
 /// - 金额（`BalanceMoneyBlock`）：左右两列——余额在左、本月消费在右；列标题、金额、补充说明
 ///   各有一档固定的字号，几家的数字因此落在同两条边线上；
-/// - 金额下面是说明：赠送 / 充值、统计起点、账单读不出来的原因。
+/// - 金额下面是说明：赠送、统计起点、账单读不出来的原因。
 ///
 /// 字色沿用全局的 `WhaleTheme.contentTint` / `WhaleTheme.labelTint`：名称和金额是黑色，
-/// 标题、赠送 / 充值、刷新时间、状态文案统一一档灰，操作是链接蓝。层级只靠字号和字重拉开。
+/// 标题、赠送、刷新时间、状态文案统一一档灰，操作是链接蓝。层级只靠字号和字重拉开。
 enum BalanceCardStyle {
     /// 卡片标题「Account balance」。
     static let titleFont = Font.system(size: 11, weight: .semibold)
@@ -24,7 +24,7 @@ enum BalanceCardStyle {
     static let spendFont = Font.system(size: 15, weight: .bold, design: .rounded)
     /// 余额 / 本月消费的列标题。
     static let metricLabelFont = Font.system(size: 10.5)
-    /// 金额下面的说明（赠送 / 充值）。
+    /// 金额下面的说明（赠送）。
     static let captionFont = Font.system(size: 10)
     /// 登录中、出错之类的状态文案。
     static let messageFont = Font.system(size: 10.5)
@@ -73,7 +73,7 @@ struct BalanceProviderBlock<Accessory: View, Content: View>: View {
 /// - 第一行是两个列标题「余额」「本月消费」，本月消费右边紧挨着信息按钮（只有 DeepSeek 有）；
 /// - 第二行是金额：余额在左、大一号；本月消费在右、小一号。两边都贴住卡片内容边缘，
 ///   跨卡片看就是一左一右两条对齐的数字列；
-/// - 金额下面才是赠金 / 充值、统计起点、账单读不出来的原因这些补充说明。
+/// - 金额下面才是赠金、统计起点、账单读不出来的原因这些补充说明。
 ///
 /// 本月消费读不到时写「—」而不是整列消失：卡片高度、数字的位置都不会因为某一家账单失败
 /// 跳一下，原因由 `notes` 写在下面。
@@ -86,7 +86,7 @@ struct BalanceMoneyBlock<Accessory: View>: View {
     var spendLabel: String
     /// 本月消费从哪来的（账单接口 / 倒算），鼠标停在这两个文本上时显示。`nil` 不加泡泡。
     var spendHelp: String? = nil
-    /// 余额下面的说明（赠送 / 充值、信控额度）。
+    /// 余额下面的说明（赠送、信控额度）。
     var caption: String? = nil
     /// 本月消费下面的一行短说明（例如「自 … 起统计」）。贴右边缘，跟它说的是哪一列对上。
     var spendNote: String? = nil

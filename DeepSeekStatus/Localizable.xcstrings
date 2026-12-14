@@ -546,7 +546,7 @@
       }
     },
     "balance.granted" : {
-      "comment" : "Balance breakdown: granted (promotional) balance. %@ is an amount such as ¥10.00.",
+      "comment" : "Shown under the balance only while there is an unexpired granted balance. %@ is an amount such as ¥10.00.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -813,23 +813,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "账户余额"
-          }
-        }
-      }
-    },
-    "balance.toppedUp" : {
-      "comment" : "Balance breakdown: topped-up (paid) balance. %@ is an amount such as ¥100.00.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Topped up %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "充值 %@"
           }
         }
       }

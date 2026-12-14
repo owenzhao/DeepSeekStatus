@@ -567,6 +567,12 @@ func renderBalanceCards() {
     let cases: [(String, BalanceStore, LithosBalanceStore)] = [
         ("balance-both", .preview(), .preview(enabled: true, state: .loaded(.sample))),
         ("balance-deepseek-only", .preview(), .preview()),
+        // 没有未过期赠金：余额下面不再写「充值」，赠金那一行整句消失。
+        ("balance-no-grant", .preview(state: .loaded(DeepSeekBalance(
+            isAvailable: true,
+            balanceInfos: [.init(currency: "CNY", totalBalance: "80.41",
+                                 grantedBalance: "0.00", toppedUpBalance: "80.41")]))),
+         .preview()),
         ("balance-no-key", .preview(state: .noKey, hasKey: false, lastRefreshed: nil), .preview()),
         ("balance-failed", .preview(state: .failed(.unauthorized)),
          .preview(enabled: true, state: .failed("Sign in to LithosAI."), lastRefreshed: nil)),

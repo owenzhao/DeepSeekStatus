@@ -191,9 +191,9 @@ The panel contains one card per provider, so everything about a provider sits in
 
 - **DeepSeek** — the current period and its price multiplier (`×1.0` / `×0.5`), a "current unit
   price" comparison bar, the countdown to the next switch plus how far through the current block you
-  are, and then the balance once an API key is saved (total, plus the granted / topped-up split),
-  with the month's spend estimate in the right-hand column and an **info** button for the official
-  figure and top-ups;
+  are, and then the balance once an API key is saved (with the granted part spelled out when there
+  is any), with the month's spend estimate in the right-hand column and an **info** button for the
+  official figure and top-ups;
 - **LithosAI** — an on/off switch, **Sign out** in the title row, the prepaid balance and this
   month's billed spend side by side, and one line per model it sells (Kimi K3, DeepSeek V4.1 Flash,
   GLM-5.3, GLM-5.3-Flash): the cheapest tier on sale with its advertised speed, with the rest of that

@@ -669,13 +669,14 @@ struct AccountSection: View {
         }
     }
 
-    /// 「赠送 ¥10.00 · 充值 ¥100.00」。
-    private func breakdown(_ info: DeepSeekBalance.BalanceInfo) -> String {
-        let granted = String(format: String(localized: "balance.granted", defaultValue: "Granted %@"),
-                             info.amount(info.grantedBalance))
-        let toppedUp = String(format: String(localized: "balance.toppedUp", defaultValue: "Topped up %@"),
-                              info.amount(info.toppedUpBalance))
-        return "\(granted) · \(toppedUp)"
+    /// 只有账号里还有未过期的赠金时才写一句「赠送 ¥10.00」。
+    ///
+    /// 充值余额不在这里显示：没有赠金时它和总余额是同一个数，有赠金时「赠送」这一句也已经
+    /// 说明了总余额里哪部分不是充值的；它和本月消费弹层里登记的「充值」也不是一回事。
+    private func breakdown(_ info: DeepSeekBalance.BalanceInfo) -> String? {
+        guard let granted = UsageLedger.cents(info.grantedBalance), granted > 0 else { return nil }
+        return String(format: String(localized: "balance.granted", defaultValue: "Granted %@"),
+                      info.amount(info.grantedBalance))
     }
 
     /// 本月消费从哪一天开始统计。用官网数字校准过就不再提示——那个数字本来就覆盖整月。
