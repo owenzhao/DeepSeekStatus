@@ -389,9 +389,11 @@ persisted: the number is refetched with the balance every five minutes.
 `AccountSection.spendSummary` adds the three figures up **per currency** (CNY first, then USD, no
 exchange rate) and `spendTotalRow` draws the last row when at least two providers have a number, or
 when a provider that should have one is missing — with one provider and nothing missing the "total"
-would just repeat that card. A provider whose switch is on but whose number is missing (signed out,
-or the balance / bill request failed) is not estimated: its name is listed under the total as
-*Not counted*. DeepSeek without a key and Aliyun without an AccessKey are
+would just repeat that card. The currencies are stacked on the right edge (the same edge as the
+cards’ 本月消费 column) and each line names its currency (`人民币` / `美元`; `CNY` / `USD`), so
+two currencies never read as one number or as a column to add up. A provider whose switch is on but
+whose number is missing (signed out, or the balance / bill request failed) is not estimated: its
+name is listed under the total as *Not counted*. DeepSeek without a key and Aliyun without an AccessKey are
 treated as not set up rather than missing, because their cards already ask for one and a fresh
 install should not open with a warning; the LithosAI switch, by contrast, is off by default, so
 turning it on is an explicit request and a signed-out card does get listed.

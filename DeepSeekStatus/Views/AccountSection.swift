@@ -814,7 +814,11 @@ struct AccountSection: View {
         return SpendSummary(totals: totals, missing: missing, contributors: contributors)
     }
 
-    /// 合计这一行：左边是名目，右边是各币种的数，边缘和上面卡片的数字对齐。
+    /// 合计这一块：左边是名目，右边把各币种的数竖着排、贴同一条右边缘，和上面卡片的
+    /// 「本月消费」对齐。
+    ///
+    /// 金额前写出币种名字（人民币 / 美元），既说明这几个数按币种各算各的，也免得贴成一列的
+    /// 数字看着像一道竖式加法。
     private var spendTotalRow: some View {
         let summary = spendSummary
         return VStack(alignment: .leading, spacing: 3) {
@@ -827,13 +831,22 @@ struct AccountSection: View {
 
                 Spacer(minLength: 8)
 
-                ForEach(summary.totals) { total in
-                    Text(verbatim: total.text)
-                        .font(BalanceCardStyle.spendFont)
-                        .monospacedDigit()
-                        .foregroundStyle(WhaleTheme.contentTint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    ForEach(summary.totals) { total in
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(verbatim: currencyName(total.currency))
+                                .font(BalanceCardStyle.metaFont)
+                                .foregroundStyle(WhaleTheme.labelTint)
+                                .lineLimit(1)
+
+                            Text(verbatim: total.text)
+                                .font(BalanceCardStyle.spendFont)
+                                .monospacedDigit()
+                                .foregroundStyle(WhaleTheme.contentTint)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
                 }
             }
             .padding(.top, 2)
@@ -849,6 +862,18 @@ struct AccountSection: View {
         .padding(.horizontal, BalanceCardStyle.padding)
         .help(String(localized: "spend.total.help",
                      defaultValue: "Added up per currency; no exchange rate is applied."))
+    }
+
+    /// 合计行金额前面的币种名；没为它准备译文的币种就写代码。
+    private func currencyName(_ currency: String) -> String {
+        switch currency.uppercased() {
+        case "CNY":
+            return String(localized: "spend.total.currency.cny", defaultValue: "CNY")
+        case "USD":
+            return String(localized: "spend.total.currency.usd", defaultValue: "USD")
+        default:
+            return currency.uppercased()
+        }
     }
 
     /// 信息按钮：打开说明弹层。检测到充值余额变大时，角上点一个橙点提醒。

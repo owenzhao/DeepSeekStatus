@@ -204,9 +204,9 @@ The panel contains one card per provider, so everything about a provider sits in
   Cloud account balance (available amount, plus the credit line when the account has one), available
   coupons in a separate column (never added to the balance), this month's bill total, and the
   **AccessKey** editor. No key, no requests: the card just asks for one;
-- **Monthly total** — the last row under the cards adds the figures up per currency; only providers
-  with a figure are counted, and a provider that is on but has none is named underneath as
-  *Not counted*;
+- **Monthly total** — the last row under the cards adds the figures up per currency, each on its
+  own named line right-aligned with the spend column above; only providers with a figure are
+  counted, and a provider that is on but has none is named underneath as *Not counted*;
 - one shared **Refresh** button and the time of the last successful refresh, above the cards;
 - a monthly pricing calendar for planning ahead, switchable to a 7×24 weekly heat map;
 - the toggles above, a preview picker, and the update controls.

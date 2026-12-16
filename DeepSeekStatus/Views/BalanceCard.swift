@@ -75,8 +75,9 @@ struct BalanceProviderBlock<Accessory: View, Content: View>: View {
 ///   跨卡片看就是一左一右两条对齐的数字列；
 /// - 金额下面才是赠金、统计起点、账单读不出来的原因这些补充说明。
 ///
-/// 阿里云还有一项「优惠券」：它和余额、本月消费并列成三列，插在中间。它不并入余额，
-/// 所以不能只当金额下面的 caption；也不能占掉本月消费那一列，三张卡最右的数字仍要贴同一条边。
+/// 阿里云还有一项「优惠券」：它和余额、本月消费并列成三列，插在中间。它和余额同属账户里的
+/// 钱，列标题和金额都左对齐，跟余额那一列一样；但它不并入余额，所以不能只当金额下面的
+/// caption，也不能占掉本月消费那一列——三张卡最右的数字仍要贴同一条边。
 ///
 /// 本月消费读不到时写「—」而不是整列消失：卡片高度、数字的位置都不会因为某一家账单失败
 /// 跳一下，原因由 `notes` 写在下面。
@@ -122,7 +123,7 @@ struct BalanceMoneyBlock<Accessory: View>: View {
 
                     Spacer(minLength: 4)
 
-                    VStack(alignment: .trailing, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: beside.label)
                             .font(BalanceCardStyle.metricLabelFont)
                             .foregroundStyle(WhaleTheme.labelTint)

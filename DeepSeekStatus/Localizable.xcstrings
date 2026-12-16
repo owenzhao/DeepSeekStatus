@@ -2469,6 +2469,40 @@
         }
       }
     },
+    "spend.total.currency.cny" : {
+      "comment" : "On the monthly total row: the currency name before the CNY amount, so the stacked amounts do not read as a column addition.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CNY"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "人民币"
+          }
+        }
+      }
+    },
+    "spend.total.currency.usd" : {
+      "comment" : "On the monthly total row: the currency name before the USD amount, so the stacked amounts do not read as a column addition.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USD"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "美元"
+          }
+        }
+      }
+    },
     "spend.total.help" : {
       "comment" : "Tooltip on the monthly total: it sums each currency separately instead of converting.",
       "localizations" : {
