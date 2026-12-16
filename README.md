@@ -25,9 +25,10 @@ period, the price multiplier, a rate bar, a live countdown to the next switch an
 API key — the balance left on your account, plus an estimate of what you have spent this month,
 back-calculated from that balance. An optional **LithosAI** card adds your prepaid credits, this
 month's billed spend, the tier prices of every model it sells and its own sign-in. An optional
-**Aliyun Cloud** card adds your Alibaba Cloud account balance and this month's bill total, read
-with a RAM AccessKey. Under the cards, the month's spend is added up per currency — RMB and USD stay
-separate, never converted. Below that sit a monthly pricing calendar and a weekly schedule heat map.
+**Aliyun Cloud** card adds your Alibaba Cloud account balance, currently available coupons and this
+month's bill total, read with a RAM AccessKey. Under the cards, the month's spend is added up per
+currency — RMB and USD stay separate, never converted. Below that sit a monthly pricing calendar and
+a weekly schedule heat map.
 If you want, the countdown can also sit directly next to the menu bar icon.
 
 ---
@@ -78,8 +79,8 @@ The Aliyun Cloud card, with the AccessKey editor next to it:
 
 | Aliyun Cloud card | AccessKey editor |
 | :---: | :---: |
-| <img src="Preview/balance-aliyun-loaded.png" width="330" alt="Aliyun Cloud card showing the account balance and this month's bill"> | <img src="Preview/balance-aliyun.png" width="330" alt="Aliyun Cloud card with the AccessKey fields open"> |
-| *Your Alibaba Cloud balance and this month's bill total, read with a RAM AccessKey through signed requests.* | *ID and secret in place; both live in the macOS Keychain, used only to sign the requests.* |
+| <img src="Preview/balance-aliyun-loaded.png" width="330" alt="Aliyun Cloud card showing the account balance, available coupons and this month's bill"> | <img src="Preview/balance-aliyun.png" width="330" alt="Aliyun Cloud card with the AccessKey fields open"> |
+| *Your Alibaba Cloud balance, its available coupons and this month's bill total, read with a RAM AccessKey through signed requests.* | *ID and secret in place; both live in the macOS Keychain, used only to sign the requests.* |
 
 The schedule views:
 
@@ -179,7 +180,7 @@ menu bar extras.
 | **Account balance** | The panel always shows all three cards. The DeepSeek card's balance appears once an API key is saved. **Refresh** queries every enabled provider immediately; the time of the last successful refresh sits next to the button |
 | **Monthly spend** | Beside each card's balance sits this month's spend. DeepSeek's (Beijing time) is estimated as *opening balance + top-ups you record − balance now*; the **info** button next to it explains the estimate, takes the official **this month's spend** from platform.deepseek.com as a calibration, and records top-ups. The API reports only the balance, so a top-up has to be entered by hand — otherwise it eats into the estimate. LithosAI and Aliyun Cloud report the figure themselves: their cards read the console's billed spend and the month's bill total, with no manual input. The last row under the cards adds those figures up per currency — RMB and USD separately, no exchange rate — and names any provider that is on but could not report a figure |
 | **LithosAI card** | The card is always there; its switch decides whether the app checks the balance. With a session, the card shows the prepaid balance, this month's billed spend, **Sign out** and one price line per model it sells — its cheapest tier and advertised speed. Hover a line to see every tier of that model in a floating bubble. Turning the switch off stops the queries — the WebKit session is kept, so turning it back on does not ask you to sign in again. **Sign out** clears this app’s WebView website data, including OAuth sign-in cookies |
-| **Aliyun Cloud card** | The card is always there; its switch decides whether the app checks the balance. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one) and this month's bill total. The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
+| **Aliyun Cloud card** | The card is always there; its switch decides whether the app checks the balance. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one), currently available coupons beside it, and this month's bill total. Coupons are shown on their own and never added to the balance; the caption gives their count and nearest expiry. Once a coupon is used up or expires, the whole coupon column disappears again. The bill total is the payable amount after coupon deduction, so it needs no split by where the money came from. The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
 | **Enter / Change API Key** | Opens the key field in the panel. The key is stored in the macOS Keychain; **Remove** deletes it |
 | **Preview** picker in the panel | Force the app to *display* peak or off-peak so you can see both looks at any time. It only changes what is drawn, never the real pricing |
 | **Show countdown in the menu bar** | Adds an `HH:MM:SS` countdown next to the whale (off by default) |
@@ -200,8 +201,9 @@ The panel contains one card per provider, so everything about a provider sits in
   model's tiers in a hover bubble. All of it is a limited-time offer. The card stays put with the
   switch off — it just stops asking;
 - **Aliyun Cloud** — an on/off switch like LithosAI's, **Access Key** in the title row, your Alibaba
-  Cloud account balance (available amount, plus the credit line when the account has one), this
-  month's bill total, and the **AccessKey** editor. No key, no requests: the card just asks for one;
+  Cloud account balance (available amount, plus the credit line when the account has one), available
+  coupons in a separate column (never added to the balance), this month's bill total, and the
+  **AccessKey** editor. No key, no requests: the card just asks for one;
 - **Monthly total** — the last row under the cards adds the figures up per currency; only providers
   with a figure are counted, and a provider that is on but has none is named underneath as
   *Not counted*;
@@ -228,9 +230,10 @@ The pricing panel needs no account or API key. The app talks to the network in f
   `GET /api/billing` and `GET /api/billing/spend`. It refreshes every 5 minutes while enabled.
   Cookie values are never logged or saved separately, and requests never follow redirects to
   another domain.
-- **Aliyun Cloud balance and bill** (needs an AccessKey) — when one is saved, the app calls
-  `GET https://business.aliyuncs.com/?Action=QueryAccountBalance` and
-  `GET https://business.aliyuncs.com/?Action=QueryBillOverview&BillingCycle=YYYY-MM` on launch, every
+- **Aliyun Cloud balance, coupons and bill** (needs an AccessKey) — when one is saved, the app calls
+  `GET https://business.aliyuncs.com/?Action=QueryAccountBalance`,
+  `GET https://business.aliyuncs.com/?Action=QueryBillOverview&BillingCycle=YYYY-MM` and
+  `GET https://business.aliyuncs.com/?Action=DescribeCoupon` (version 2023-09-30) on launch, every
   5 minutes, and when the panel opens or the Mac wakes with stale data. The AccessKey ID and secret
   are used only to sign those requests (the RPC `HMAC-SHA1` signature Alibaba Cloud documents); the
   secret itself is never sent over the wire. **Without an AccessKey, no request is ever made.**
@@ -319,8 +322,8 @@ data.
 **What does the Aliyun Cloud card need, and which permission?**
 An **AccessKey ID + secret** from the Alibaba Cloud RAM console
 (*AccessKey 管理*), pasted into the card's editor. The account behind that key needs permission to
-read the balance and the bill — attach the managed policy **`AliyunBSSReadOnlyAccess`** to the RAM
-user, or a custom policy with those two actions:
+read the balance, the bill and the coupons — attach the managed policy **`AliyunBSSReadOnlyAccess`**
+to the RAM user, or a custom policy with those three actions:
 
 ```json
 {
@@ -328,20 +331,21 @@ user, or a custom policy with those two actions:
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["bss:DescribeAcccount", "bss:DescribeBillList"],
+      "Action": ["bss:DescribeAcccount", "bss:DescribeBillList", "bss:DescribeCoupon"],
       "Resource": "*"
     }
   ]
 }
 ```
 
-Without the first action the balance query answers `NotAuthorized`; without the second the bill query
-does, and the card keeps showing the balance with the reason underneath. The app calls the documented
-`QueryAccountBalance` (balance) and `QueryBillOverview` (monthly bill) APIs, both BssOpenApi
-2017-12-14, and signs each request itself with the RPC `HMAC-SHA1` mechanism Alibaba Cloud documents;
-the secret never leaves the Keychain. A RAM role or an STS temporary AccessKey is **not** supported:
-those need a `SecurityToken` parameter in the signed request, which the app does not send — use a
-long-lived AccessKey.
+Without the first action the balance query answers `NotAuthorized`, without the second the bill
+query does, and without the third the coupon query does; in each case the card keeps showing
+whatever did load, with the reason underneath. The app calls the documented `QueryAccountBalance`
+(balance) and `QueryBillOverview` (monthly bill) APIs, both BssOpenApi 2017-12-14, plus
+`DescribeCoupon` (available coupons, BssOpenApi 2023-09-30), and signs each request itself with the
+RPC `HMAC-SHA1` mechanism Alibaba Cloud documents; the secret never leaves the Keychain. A RAM role
+or an STS temporary AccessKey is **not** supported: those need a `SecurityToken` parameter in the
+signed request, which the app does not send — use a long-lived AccessKey.
 
 **Where is the Aliyun AccessKey stored, and how do I delete it?**
 In the macOS Keychain, as two generic passwords scoped to this app
@@ -409,7 +413,9 @@ the machine is back.
 - The Aliyun Cloud balance is one signed `QueryAccountBalance` call. The RPC signature Alibaba Cloud
   documents (sort the parameters, RFC3986-encode them twice, `HMAC-SHA1` with the secret) is
   implemented in the app, so no SDK is pulled in — and `./Tools/render-preview.sh aliyun` checks the
-  signature against a value the official SDK produces for the same parameters.
+  signature against a value the official SDK produces for the same parameters. The same client
+  queries `QueryBillOverview` and `DescribeCoupon` (BssOpenApi 2023-09-30); the coupons' remaining
+  amounts are summed per currency and shown separately from the balance, never added to it.
 - Everything a provider knows lives in that provider's card: DeepSeek's period, rate bar and countdown
   used to sit in the panel header with its balance half a screen below, and LithosAI's tiers had
   nowhere to go. One card per provider means neither provider's rules can leak into the other's.

@@ -75,6 +75,9 @@ struct BalanceProviderBlock<Accessory: View, Content: View>: View {
 ///   跨卡片看就是一左一右两条对齐的数字列；
 /// - 金额下面才是赠金、统计起点、账单读不出来的原因这些补充说明。
 ///
+/// 阿里云还有一项「优惠券」：它和余额、本月消费并列成三列，插在中间。它不并入余额，
+/// 所以不能只当金额下面的 caption；也不能占掉本月消费那一列，三张卡最右的数字仍要贴同一条边。
+///
 /// 本月消费读不到时写「—」而不是整列消失：卡片高度、数字的位置都不会因为某一家账单失败
 /// 跳一下，原因由 `notes` 写在下面。
 struct BalanceMoneyBlock<Accessory: View>: View {
@@ -86,50 +89,74 @@ struct BalanceMoneyBlock<Accessory: View>: View {
     var spendLabel: String
     /// 本月消费从哪来的（账单接口 / 倒算），鼠标停在这两个文本上时显示。`nil` 不加泡泡。
     var spendHelp: String? = nil
-    /// 余额下面的说明（赠送、信控额度）。
+    /// 余额下面说明（赠送、信控额度）。
     var caption: String? = nil
     /// 本月消费下面的一行短说明（例如「自 … 起统计」）。贴右边缘，跟它说的是哪一列对上。
     var spendNote: String? = nil
     /// 再往下的说明：账单读不出来的原因这类会长成好几行的文字，整行左对齐。
     var note: String? = nil
+    /// 插在余额与本月消费之间的额外一列（阿里云：可用优惠券）；`nil` 时保持原来的两列。
+    var beside: Beside? = nil
     /// 列标题右端的按钮位（DeepSeek 的「本月消费」说明）。其余卡传 `EmptyView()`。
     @ViewBuilder var accessory: () -> Accessory
 
+    /// 余额旁边的一列：列标题和金额。
+    struct Beside {
+        /// 列标题，例如「优惠券」。
+        var label: String
+        /// 已格式化好的金额；`nil` 时写「—」。
+        var amount: String?
+        /// 这一列的鼠标说明。
+        var help: String? = nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text(String(localized: "balance.amount.label", defaultValue: "Balance"))
-                    .font(BalanceCardStyle.metricLabelFont)
-                    .foregroundStyle(WhaleTheme.labelTint)
+            if let beside {
+                // 三列时把列间距收紧：全宽的「Spent in December」也放得下，不会只剩省略号。
+                HStack(alignment: .top, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        balanceLabel
+                        balanceAmount
+                    }
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 4)
 
-                Text(verbatim: spendLabel)
-                    .font(BalanceCardStyle.metricLabelFont)
-                    .foregroundStyle(WhaleTheme.labelTint)
-                    .lineLimit(1)
-                    .modifier(OptionalHelp(text: spendHelp))
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(verbatim: beside.label)
+                            .font(BalanceCardStyle.metricLabelFont)
+                            .foregroundStyle(WhaleTheme.labelTint)
+                            .lineLimit(1)
+                            .modifier(OptionalHelp(text: beside.help))
 
-                accessory()
-            }
+                        Text(verbatim: beside.amount ?? "—")
+                            .font(BalanceCardStyle.spendFont)
+                            .foregroundStyle(beside.amount == nil ? WhaleTheme.labelTint : WhaleTheme.contentTint)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .modifier(OptionalHelp(text: beside.help))
+                    }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: amount)
-                    .font(BalanceCardStyle.amountFont)
-                    .foregroundStyle(WhaleTheme.contentTint)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    Spacer(minLength: 4)
 
-                Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        spendTitle
+                        spendAmount
+                    }
+                }
+            } else {
+                HStack(spacing: 4) {
+                    balanceLabel
+                    Spacer(minLength: 8)
+                    spendTitle
+                }
 
-                Text(verbatim: spend ?? "—")
-                    .font(BalanceCardStyle.spendFont)
-                    .foregroundStyle(spend == nil ? WhaleTheme.labelTint : WhaleTheme.contentTint)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .modifier(OptionalHelp(text: spendHelp))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    balanceAmount
+                    Spacer(minLength: 8)
+                    spendAmount
+                }
             }
 
             if let caption {
@@ -156,6 +183,45 @@ struct BalanceMoneyBlock<Accessory: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var balanceLabel: some View {
+        Text(String(localized: "balance.amount.label", defaultValue: "Balance"))
+            .font(BalanceCardStyle.metricLabelFont)
+            .foregroundStyle(WhaleTheme.labelTint)
+    }
+
+    private var balanceAmount: some View {
+        Text(verbatim: amount)
+            .font(BalanceCardStyle.amountFont)
+            .foregroundStyle(WhaleTheme.contentTint)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+    }
+
+    /// 本月消费的列标题和右边紧挨着的按钮位。
+    private var spendTitle: some View {
+        HStack(spacing: 4) {
+            Text(verbatim: spendLabel)
+                .font(BalanceCardStyle.metricLabelFont)
+                .foregroundStyle(WhaleTheme.labelTint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .modifier(OptionalHelp(text: spendHelp))
+
+            accessory()
+        }
+    }
+
+    private var spendAmount: some View {
+        Text(verbatim: spend ?? "—")
+            .font(BalanceCardStyle.spendFont)
+            .foregroundStyle(spend == nil ? WhaleTheme.labelTint : WhaleTheme.contentTint)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .modifier(OptionalHelp(text: spendHelp))
     }
 }
 

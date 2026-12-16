@@ -217,16 +217,31 @@ is `en`.
   (BssOpenApi). It has no business parameters — the credentials are the only input, and the query is
   free. The response carries `Data.AvailableAmount`, `Data.CreditAmount`,
   `Data.MybankCreditAmount` and `Data.Currency`.
-- **Permission**: the RAM user behind the AccessKey needs `bss:DescribeAcccount` for the balance and
-  `bss:DescribeBillList` for the bill (the managed policy `AliyunBSSReadOnlyAccess` contains both).
-  Without them the API answers `NotAuthorized`, which the app maps to its own "no permission"
-  message — the key itself was accepted, so the signature is fine.
+- **Permission**: the RAM user behind the AccessKey needs `bss:DescribeAcccount` for the balance,
+  `bss:DescribeBillList` for the bill and `bss:DescribeCoupon` for the coupons (the managed policy
+  `AliyunBSSReadOnlyAccess` contains all three). Without them the API answers `NotAuthorized`, which
+  the app maps to its own "no permission" message — the key itself was accepted, so the signature is
+  fine.
 - **Monthly bill**: `QueryBillOverview` (same version, `BillingCycle=YYYY-MM` in Beijing time) returns
   one `Data.Items.Item` per product, each with `PretaxAmount` (应付金额). `fetchMonthSpend` sums them
   into integer cents and the card shows the total as *Spent in …*. The bill query runs in parallel
   with `QueryAccountBalance`: if it fails the card keeps the balance and writes the reason underneath;
   only a balance failure fails the card. Billing data lags up to 24 hours and the current cycle is for
   reference until the final bill, so this is the bill overview's number, not an invoice.
+- **Coupons**: `DescribeCoupon` is BssOpenApi **2023-09-30** (the balance and bill are 2017-12-14),
+  with `CurrentPage`, `PageSize=50` and `Status=AVAILABLE`; `fetchCoupons` follows `TotalCount` and
+  reads every page. `summarizeCoupons` totals only `RemainAmount` (the amount left, not the face
+  value `Amount`), skips items whose status is not available or whose `EndTime` has passed, and
+  groups the totals by currency; it also keeps the earliest expiry. `RemainAmount` is converted to
+  integer cents via `UsageLedger.cents`. The card draws the result as a **third column between
+  Balance and this month’s spend** (`BalanceMoneyBlock.beside`), never added to the balance — coupons
+  have product / order-type limits and a limited life, so the two numbers are not the same kind of
+  money. Its caption shows e.g. “1 coupon · expires Dec 31”. The column exists only while at least
+  one coupon for the balance’s currency is still available, not expired and has money left — once
+  it is used up or expires, the card goes back to its two columns instead of showing a “—”. A
+  coupon failure is only a `couponNote` under the card, like the bill failure: the balance and
+  other data stay intact. The monthly spend column is unchanged: `QueryBillOverview`’s
+  `PretaxAmount` is the 应付金额 after coupon deduction, so there is no need to split it by source.
 - **No STS**: an STS credential (RAM role / temporary AccessKey) needs a `SecurityToken` parameter in
   the signed request. The app does not send one, so only long-lived AccessKeys work.
 - **Signature**: Alibaba Cloud's RPC signature is implemented in `AliyunRPCSignature` rather than
@@ -452,7 +467,7 @@ Renders the real SwiftUI views with `ImageRenderer`; no window, no screen record
 ./Tools/render-preview.sh schedule     # pricing schedule self-check
 ./Tools/render-preview.sh rates        # provider price sheet self-check (fixed tiers stay fixed)
 ./Tools/render-preview.sh usage        # monthly spend ledger self-check
-./Tools/render-preview.sh aliyun       # Alibaba Cloud RPC signature self-check
+./Tools/render-preview.sh aliyun       # Alibaba Cloud RPC signature + coupon summary self-check
 ./Tools/render-preview.sh candidates   # menu bar color candidate sheet
 ```
 
@@ -615,6 +630,12 @@ period multiplier was divided into the fixed tiers once, which doubled every Lit
 ✅ RFC3986 编码（空格→%20、~ 不编码）= a%20b~c%2Ad%2Fe
 ✅ 签名与官方 SDK 一致 = opgKdzMEG8e1CWDdfIU+KnxvWOk=
 阿里云签名全部通过 ✅
+✅ 一页优惠券响应能解码
+✅ 按币种汇总：CNY 和 USD 各一条
+✅ CNY 只算可用、未过期且余额为正的券
+✅ CNY 剩余金额 = 25.00 + 5.50 = 30.50（不是面值）
+…
+阿里云优惠券汇总全部通过 ✅
 ```
 
 A panel placement check on a 2560×1410 display, with the status item at `(1359, 1414, 46, 22)`:

@@ -689,6 +689,40 @@ func renderBalanceCards() {
                     .background(Color(nsColor: .windowBackgroundColor)),
                  width: 320, name: "balance-aliyun-spend-unavailable")
 
+    // 可用券扣光或过期后不再有优惠券这一列：余额和本月消费回到原来的两列。
+    var couponsEmpty = AliyunBalance.sample
+    couponsEmpty.coupons = []
+    renderHosted(AccountSection(store: .preview(), lithos: .preview(),
+                                aliyun: .preview(enabled: true, state: .loaded(couponsEmpty)),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-aliyun-coupons-empty")
+
+    // 优惠券接口查不到（比如 AccessKey 没有 bss:DescribeCoupon）：余额和账单照常，只多一行原因。
+    var couponsUnavailable = AliyunBalance.sample
+    couponsUnavailable.coupons = []
+    couponsUnavailable.couponNote = AliyunBalanceError.forbidden.errorDescription
+    renderHosted(AccountSection(store: .preview(), lithos: .preview(),
+                                aliyun: .preview(enabled: true, state: .loaded(couponsUnavailable)),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-aliyun-coupons-unavailable")
+
+    // 多张券：金额按剩余金额相加，说明里的张数和最近到期日换成复数写法。
+    var multipleCoupons = AliyunBalance.sample
+    multipleCoupons.coupons = [AliyunCouponSummary(currency: "CNY",
+                                                   count: 3,
+                                                   remainingCents: 12_345,
+                                                   nearestExpiry: Date().addingTimeInterval(3 * 24 * 60 * 60))]
+    renderHosted(AccountSection(store: .preview(), lithos: .preview(),
+                                aliyun: .preview(enabled: true, state: .loaded(multipleCoupons)),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-aliyun-coupons-multiple")
+
     // LithosAI 的账单接口没读出来：同样只缺「本月消费」这一行。
     let lithosSpendUnavailable = LithosBalance(amount: "$24.94", monthSpendCents: nil,
                                                monthStart: Date(),
@@ -759,6 +793,61 @@ func checkAliyunSignature() {
     }
 
     print(failures == 0 ? "阿里云签名全部通过 ✅" : "阿里云签名失败 \(failures) 项 ❌")
+}
+
+/// 核对优惠券列表的解码和汇总：只算可用、未过期、正余额的券，并按币种分开。
+///
+/// 状态值在接口文档的示例里是 `Available`，请求参数却写 `AVAILABLE`——这里两种大小写都要认。
+/// 还要验证 `RemainAmount`（剩余金额）而不是 `Amount`（面值）参与合计，过期券和别的币种不能混。
+func checkAliyunCoupons() {
+    let now = AliyunBalanceClient.parseCouponDate("2026-12-15T00:00:00Z")!
+    let json = """
+    {
+      "CurrentPage": 1,
+      "PageSize": 50,
+      "TotalCount": 6,
+      "Data": [
+        {"Status": "AVAILABLE", "RemainAmount": "25.000000", "Currency": "CNY", "EndTime": "2026-12-31T15:59:59Z"},
+        {"Status": "Available", "RemainAmount": "5.50", "Currency": "CNY", "EndTime": "2026-12-20T15:12Z"},
+        {"Status": "USED", "RemainAmount": "30.00", "Currency": "CNY", "EndTime": "2027-01-01T00:00:00Z"},
+        {"Status": "AVAILABLE", "RemainAmount": "9.00", "Currency": "CNY", "EndTime": "2020-01-01T00:00:00Z"},
+        {"Status": "AVAILABLE", "RemainAmount": "0.000000", "Currency": "CNY", "EndTime": "2027-01-01T00:00:00Z"},
+        {"Status": "AVAILABLE", "RemainAmount": "7.25", "Currency": "USD", "EndTime": "2027-02-01T00:00:00Z"}
+      ]
+    }
+    """
+    let page = AliyunBalanceClient.parseCouponPage(Data(json.utf8))
+    let summaries = page.map { AliyunBalanceClient.summarizeCoupons($0.items, now: now) } ?? []
+    let cny = summaries.first { $0.currency == "CNY" }
+    let usd = summaries.first { $0.currency == "USD" }
+    let expiry = AliyunBalanceClient.parseCouponDate("2026-12-20T15:12Z")
+    let expectedExpiry = AliyunBalanceClient.parseCouponDate("2026-12-20T15:12:00Z")
+
+    var failures = 0
+    func expect(_ condition: Bool, _ label: String) {
+        print("\(condition ? "✅" : "❌") \(label)")
+        if !condition { failures += 1 }
+    }
+
+    expect(page != nil, "一页优惠券响应能解码")
+    expect(summaries.count == 2, "按币种汇总：CNY 和 USD 各一条")
+    expect(cny?.count == 2, "CNY 只算可用、未过期且余额为正的券（余额 0 的不算）")
+    expect(cny?.remainingCents == 3_050, "CNY 剩余金额 = 25.00 + 5.50 = 30.50（不是面值）")
+    expect(cny?.nearestExpiry == expectedExpiry, "最近到期日取两张券里更早的那个")
+    expect(usd?.count == 1 && usd?.remainingCents == 725, "USD 的券单独汇总，不并进 CNY")
+    expect(expiry != nil, "不带秒的 EndTime 也能解析")
+    let usedUp = AliyunBalanceClient.CouponItem(status: "AVAILABLE", remainAmount: "0.000000",
+                                               currency: "CNY", endTime: "2027-01-01T00:00:00Z")
+    let expired = AliyunBalanceClient.CouponItem(status: "AVAILABLE", remainAmount: "25.00",
+                                                currency: "CNY", endTime: "2020-01-01T00:00:00Z")
+    expect(AliyunBalanceClient.summarizeCoupons([usedUp, expired], now: now).isEmpty,
+           "扣光或过期后汇总为空，优惠券列就不再显示")
+    expect(AliyunBalanceClient.summarizeCoupons([], now: now).isEmpty, "没有券时汇总为空")
+    expect(AliyunBalanceClient.parseCouponPage(Data("{}".utf8))?.items.isEmpty == true,
+           "空响应按没有券处理")
+    expect(AliyunBalanceClient.parseCouponPage(Data("not json".utf8)) == nil, "坏 JSON 返回 nil")
+
+    print(failures == 0 ? "阿里云优惠券汇总全部通过 ✅" : "阿里云优惠券汇总失败 \(failures) 项 ❌")
 }
 
 // MARK: - 本月消费账本自检
@@ -907,6 +996,7 @@ MainActor.assumeIsolated {
         renderBalanceCards()
     case "aliyun":
         checkAliyunSignature()
+        checkAliyunCoupons()
     case "usage":
         checkUsage()
     default:

@@ -1,6 +1,125 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "aliyun.balance.coupon.one" : {
+      "comment" : "Aliyun card: caption under the amount when one available coupon exists. %@ is the expiry date.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 coupon · expires %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 张券 · %@到期"
+          }
+        }
+      }
+    },
+    "aliyun.balance.coupon.oneNoExpiry" : {
+      "comment" : "Aliyun card: caption when one available coupon has no readable expiry date.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 coupon"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 张券"
+          }
+        }
+      }
+    },
+    "aliyun.balance.coupon.other" : {
+      "comment" : "Aliyun card: caption under the amount when several available coupons exist. %1$lld is the count, %2$@ the earliest expiry date.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld coupons · expires %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld 张券 · %2$@到期"
+          }
+        }
+      }
+    },
+    "aliyun.balance.coupon.otherNoExpiry" : {
+      "comment" : "Aliyun card: caption when several available coupons have no readable expiry date. %lld is the count.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld coupons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 张券"
+          }
+        }
+      }
+    },
+    "aliyun.balance.couponHelp" : {
+      "comment" : "Aliyun card: tooltip on the coupons column and its amount.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remaining amount of available Alibaba Cloud coupons. Coupons are applied before the account balance."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阿里云可用优惠券的剩余金额。优惠券抵扣优先于账户余额。"
+          }
+        }
+      }
+    },
+    "aliyun.balance.couponLabel" : {
+      "comment" : "Aliyun card: the column label between Balance and this month’s spend.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coupons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优惠券"
+          }
+        }
+      }
+    },
+    "aliyun.balance.couponUnavailable" : {
+      "comment" : "Aliyun card: the coupon query failed. %@ is the reason.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read coupons: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读不到优惠券：%@"
+          }
+        }
+      }
+    },
     "aliyun.balance.credit" : {
       "comment" : "Aliyun card: the credit line under the available amount. %@ is the amount.",
       "localizations" : {

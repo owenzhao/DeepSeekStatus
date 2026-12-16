@@ -514,15 +514,35 @@ struct AccountSection: View {
     /// 余额和本月消费：和 DeepSeek / LithosAI 用同一个网格，币种跟着余额走。
     private func aliyunMoneyBlock(_ balance: AliyunBalance) -> some View {
         let monthStart = balance.monthSpend?.periodStart ?? currentMonthStart
+        let coupon = aliyunCouponSummary(balance)
+        let notes = [aliyunSpendNote(balance), aliyunCouponNote(balance)]
+            .compactMap { $0 }
+            .joined(separator: "\n")
         return BalanceMoneyBlock(amount: balance.amount(balance.availableAmount),
                                  spend: balance.monthSpend.map { balance.amount(cents: $0.cents) },
                                  spendLabel: spendLabel(month: monthStart),
                                  spendHelp: String(localized: "aliyun.balance.spendHelp",
                                                    defaultValue: "This month’s payable amount from the Alibaba Cloud bill. Billing data can lag up to a day."),
                                  caption: aliyunCaption(balance),
-                                 note: aliyunSpendNote(balance)) {
+                                 note: notes.isEmpty ? nil : notes,
+                                 beside: coupon.map { summary in
+                                     BalanceMoneyBlock<EmptyView>.Beside(
+                                         label: String(localized: "aliyun.balance.couponLabel",
+                                                       defaultValue: "Coupons"),
+                                         amount: balance.amount(cents: summary.remainingCents),
+                                         help: String(localized: "aliyun.balance.couponHelp",
+                                                      defaultValue: "Remaining amount of available Alibaba Cloud coupons. Coupons are applied before the account balance."))
+                                 }) {
             EmptyView()
         }
+    }
+
+    /// 和余额同币种的可用优惠券。优惠券按币种分开汇总，不能把别的币种加进这列。
+    ///
+    /// 优惠券扣光或过期后 `summarizeCoupons` 就不会再给出这个币种的汇总，这里返回 nil，
+    /// 整列（连同说明）随之消失；没有券的时候不保留一个写着「—」的空列。
+    private func aliyunCouponSummary(_ balance: AliyunBalance) -> AliyunCouponSummary? {
+        balance.coupons.first { $0.currency == balance.currency && $0.count > 0 }
     }
 
     /// 账单接口没读出来：余额照常显示，只把本月消费为什么是「—」写清楚。
@@ -533,7 +553,17 @@ struct AccountSection: View {
                       note)
     }
 
-    /// 信控 / 网商银行额度不是 0 才写出来：大部分账号没有，写一行「¥0.00」只是噪声。
+    /// 优惠券接口失败时只记原因，余额和本月消费照常显示。
+    private func aliyunCouponNote(_ balance: AliyunBalance) -> String? {
+        guard let note = balance.couponNote else { return nil }
+        return String(format: String(localized: "aliyun.balance.couponUnavailable",
+                                     defaultValue: "Couldn’t read coupons: %@"),
+                      note)
+    }
+
+    /// 信控 / 网商银行额度、可用券的张数和最近到期日，写在金额下面。
+    ///
+    /// 前两项不是 0 才写出来：大部分账号没有，写一行「¥0.00」只是噪声。
     private func aliyunCaption(_ balance: AliyunBalance) -> String? {
         var parts: [String] = []
         if let credit = Self.aliyunNonzero(balance.creditAmount) {
@@ -544,7 +574,30 @@ struct AccountSection: View {
             parts.append(String(format: String(localized: "aliyun.balance.mybank", defaultValue: "Mybank credit %@"),
                                 balance.amount(mybank)))
         }
+        if let coupon = aliyunCouponSummary(balance), let caption = aliyunCouponCaption(coupon) {
+            parts.append(caption)
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// 「1 张券 · 12月31日到期」/“1 coupon · expires Dec 31”。
+    private func aliyunCouponCaption(_ coupon: AliyunCouponSummary) -> String? {
+        guard coupon.count > 0 else { return nil }
+        if let expiry = coupon.nearestExpiry {
+            let day = PricingFormatter.monthDay(expiry)
+            if coupon.count == 1 {
+                return String(format: String(localized: "aliyun.balance.coupon.one",
+                                             defaultValue: "1 coupon · expires %@"), day)
+            }
+            return String(format: String(localized: "aliyun.balance.coupon.other",
+                                         defaultValue: "%lld coupons · expires %@"),
+                          coupon.count, day)
+        }
+        if coupon.count == 1 {
+            return String(localized: "aliyun.balance.coupon.oneNoExpiry", defaultValue: "1 coupon")
+        }
+        return String(format: String(localized: "aliyun.balance.coupon.otherNoExpiry",
+                                     defaultValue: "%lld coupons"), coupon.count)
     }
 
     /// 金额是不是「不是零」。读不出数字时按有值处理：宁可多写一行，也不漏掉额度。

@@ -183,6 +183,7 @@ final class AliyunBalanceStore: ObservableObject {
         let periodStart = DeepSeekPricing.calendar.dateInterval(of: .month, for: now)?.start ?? now
         let billingCycle = Self.billingCycleFormatter.string(from: periodStart)
         async let spendOutcome = monthSpendResult(credentials: credentials, billingCycle: billingCycle)
+        async let couponOutcome = couponResult(credentials: credentials)
 
         let result: Result<AliyunBalance, AliyunBalanceError>
         do {
@@ -195,6 +196,7 @@ final class AliyunBalanceStore: ObservableObject {
         }
 
         let spend = await spendOutcome
+        let coupons = await couponOutcome
 
         // 请求期间换过 AccessKey（或又发起了新的刷新）：这次结果已经过时，直接丢掉。
         guard token == refreshToken else { return }
@@ -202,6 +204,13 @@ final class AliyunBalanceStore: ObservableObject {
         isRefreshing = false
         switch result {
         case .success(var balance):
+            switch coupons {
+            case .success(let summary):
+                balance.coupons = summary
+            case .failure(let error):
+                // 优惠券只是余额旁边的一项；券接口失败不能把余额也一起判成失败。
+                balance.couponNote = error.errorDescription
+            }
             switch spend {
             case .success(let cents):
                 balance.monthSpend = .init(periodStart: periodStart, cents: cents)
@@ -223,6 +232,19 @@ final class AliyunBalanceStore: ObservableObject {
             return .success(try await client.fetchMonthSpend(accessKeyID: credentials.id,
                                                              accessKeySecret: credentials.secret,
                                                              billingCycle: billingCycle))
+        } catch let error as AliyunBalanceError {
+            return .failure(error)
+        } catch {
+            return .failure(.network(error.localizedDescription))
+        }
+    }
+
+    /// 优惠券接口失败同样只记原因，余额照常显示。
+    private func couponResult(credentials: (id: String, secret: String))
+        async -> Result<[AliyunCouponSummary], AliyunBalanceError> {
+        do {
+            return .success(try await client.fetchCoupons(accessKeyID: credentials.id,
+                                                          accessKeySecret: credentials.secret))
         } catch let error as AliyunBalanceError {
             return .failure(error)
         } catch {

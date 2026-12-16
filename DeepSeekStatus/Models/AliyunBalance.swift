@@ -19,10 +19,14 @@ struct AliyunBalance: Equatable, Sendable {
     /// 币种：`CNY` / `USD` / `JPY`。
     var currency: String
 
-    /// 本月账单的应付金额。账单接口没查到时为 nil。
+    /// 本月账单的应付金额（已扣优惠券）。账单接口没查到时为 nil。
     var monthSpend: MonthSpend? = nil
     /// 账单接口失败的原因；余额本身不受影响。
     var monthSpendNote: String? = nil
+    /// 当前可用的优惠券，按币种汇总。没有券时为空。
+    var coupons: [AliyunCouponSummary] = []
+    /// 优惠券接口失败的原因；余额本身不受影响。
+    var couponNote: String? = nil
 
     /// 某一账期的本月消费。
     struct MonthSpend: Equatable, Sendable {
@@ -56,11 +60,31 @@ struct AliyunBalance: Equatable, Sendable {
     }
 
     /// 预览 / 离屏渲染用的示例数据。
-    static let sample = AliyunBalance(availableAmount: "1234.56",
-                                      creditAmount: "0.00",
-                                      mybankCreditAmount: "0.00",
-                                      currency: "CNY",
-                                      monthSpend: MonthSpend(periodStart: Date(), cents: 6_540))
+    static let sample = AliyunBalance(
+        availableAmount: "1234.56",
+        creditAmount: "0.00",
+        mybankCreditAmount: "0.00",
+        currency: "CNY",
+        monthSpend: MonthSpend(periodStart: Date(), cents: 6_540),
+        coupons: [AliyunCouponSummary(currency: "CNY",
+                                      count: 1,
+                                      remainingCents: 2_500,
+                                      nearestExpiry: Date().addingTimeInterval(9 * 24 * 60 * 60))])
+}
+
+/// 当前可用优惠券的汇总，按币种分开。
+///
+/// 优惠券能抵扣账单，但不是账户余额：它有适用商品、订单类型和有效期这些限制，
+/// 所以只在余额旁边单独显示，不并进 `availableAmount`。
+struct AliyunCouponSummary: Equatable, Sendable {
+    /// 币种，例如 `CNY`。
+    var currency: String
+    /// 可用券的张数。
+    var count: Int
+    /// 这些券的剩余金额合计，单位是「分」。
+    var remainingCents: Int
+    /// 最早到期的时刻；接口没给可解析的时间时为 nil。
+    var nearestExpiry: Date?
 }
 
 /// 查询阿里云余额失败的原因。
@@ -178,8 +202,14 @@ struct AliyunBalanceClient {
     static let balanceAction = "QueryAccountBalance"
     /// 账单总览接口：某个账期按产品汇总的应付金额。
     static let billAction = "QueryBillOverview"
+    /// 可用优惠券接口。它属于新版 BssOpenApi（`2023-09-30`），签名算法和余额一致。
+    static let couponAction = "DescribeCoupon"
     /// 接口版本。
     static let version = "2017-12-14"
+    /// 优惠券接口的版本。
+    static let couponVersion = "2023-09-30"
+    /// 每页取 50 张券。账号最多同时持有 50 张有效券，但接口分页仍会按 `TotalCount` 继续取完。
+    static let couponPageSize = 50
 
     var session: URLSession = .shared
     var timeout: TimeInterval = 15
@@ -199,8 +229,9 @@ struct AliyunBalanceClient {
 
     /// 查询某个账期的本月应付金额（分）。
     ///
-    /// `billingCycle` 的格式是 `YYYY-MM`。账单总览按产品给出每个账期的 `PretaxAmount`（应付金额），
-    /// 加起来就是控制台「月账单概览」里的那个数；账单金额是 JSON 数字，这里换成整数分。
+    /// `billingCycle` 的格式是 `YYYY-MM`。账单总览按产品给出每个账期的 `PretaxAmount`（应付金额，
+    /// 已经扣过优惠券），加起来就是控制台「月账单概览」里的那个数；账单金额是 JSON 数字，
+    /// 这里换成整数分。
     func fetchMonthSpend(accessKeyID: String,
                          accessKeySecret: String,
                          billingCycle: String) async throws -> Int {
@@ -216,12 +247,42 @@ struct AliyunBalanceClient {
         return max(0, AliyunBalance.cents(total))
     }
 
+    /// 查询当前可用的优惠券，并按币种汇总剩余金额。
+    ///
+    /// 只查 `Status=AVAILABLE` 的券，按 `TotalCount` 把所有页取完。每张券取 `RemainAmount`
+    /// （不是面值 `Amount`）：有门槛的满减券也只有在满足条件时才按这个余额抵扣，拿剩余
+    /// 金额来展示才不会高估。过期或状态不是可用的券在这里再过滤一次，防止接口筛选松动。
+    func fetchCoupons(accessKeyID: String,
+                      accessKeySecret: String) async throws -> [AliyunCouponSummary] {
+        var items: [CouponItem] = []
+        var page = 1
+
+        while true {
+            let data = try await call(action: Self.couponAction,
+                                      fields: ["CurrentPage": String(page),
+                                               "PageSize": String(Self.couponPageSize),
+                                               "Status": "AVAILABLE"],
+                                      version: Self.couponVersion,
+                                      accessKeyID: accessKeyID,
+                                      accessKeySecret: accessKeySecret)
+            guard let payload = Self.parseCouponPage(data) else {
+                throw AliyunBalanceError.decoding
+            }
+            items.append(contentsOf: payload.items)
+            guard !payload.items.isEmpty, items.count < (payload.totalCount ?? items.count) else { break }
+            page += 1
+        }
+
+        return Self.summarizeCoupons(items, now: now())
+    }
+
     /// 发一次签名好的 GET 请求，返回状态码 200 的响应体；其它状态码翻译成 `AliyunBalanceError`。
     private func call(action: String,
                       fields: [String: String],
+                      version: String = AliyunBalanceClient.version,
                       accessKeyID: String,
                       accessKeySecret: String) async throws -> Data {
-        var parameters = commonParameters(action: action, accessKeyID: accessKeyID)
+        var parameters = commonParameters(action: action, accessKeyID: accessKeyID, version: version)
         parameters.merge(fields) { _, new in new }
         let query = AliyunRPCSignature.canonicalizedQueryString(parameters)
         let stringToSign = AliyunRPCSignature.stringToSign(method: "GET", query: query)
@@ -254,7 +315,9 @@ struct AliyunBalanceClient {
     }
 
     /// 公共请求参数。`SignatureNonce` 每次都要不同（防重放），这里用 UUID。
-    private func commonParameters(action: String, accessKeyID: String) -> [String: String] {
+    private func commonParameters(action: String,
+                                  accessKeyID: String,
+                                  version: String) -> [String: String] {
         [
             "AccessKeyId": accessKeyID,
             "Action": action,
@@ -263,7 +326,7 @@ struct AliyunBalanceClient {
             "SignatureNonce": UUID().uuidString,
             "SignatureVersion": "1.0",
             "Timestamp": Self.timestampFormatter.string(from: now()),
-            "Version": Self.version,
+            "Version": version,
         ]
     }
 
@@ -289,6 +352,95 @@ struct AliyunBalanceClient {
             return .api(code: code, message: message)
         }
         return .http(status: status)
+    }
+
+    /// 一页 `DescribeCoupon` 里的优惠券。
+    ///
+    /// 只留汇总需要的四个字段：状态、剩余金额、币种和到期时间。`RemainAmount` 是字符串
+    /// （例如 `"25.000000"`）；`EndTime` 是 ISO 8601 的 UTC 时间，可能是
+    /// `"2021-03-06T15:12Z"` 这种不带秒的写法。
+    struct CouponItem: Decodable, Equatable {
+        var status: String?
+        var remainAmount: String?
+        var currency: String?
+        var endTime: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case status = "Status"
+            case remainAmount = "RemainAmount"
+            case currency = "Currency"
+            case endTime = "EndTime"
+        }
+    }
+
+    struct CouponPage {
+        var items: [CouponItem]
+        var totalCount: Int?
+    }
+
+    /// 解码一页优惠券响应；结构不对就返回 nil，由调用方翻译成 `decoding`。
+    static func parseCouponPage(_ data: Data) -> CouponPage? {
+        guard let payload = try? JSONDecoder().decode(CouponResponse.self, from: data) else {
+            return nil
+        }
+        return CouponPage(items: payload.data ?? [], totalCount: payload.totalCount)
+    }
+
+    /// 把一页券按币种汇总：只算可用、未过期且剩余金额大于 0 的券。
+    ///
+    /// 只展示 `RemainAmount` 的总和：`Amount` 是面值，不代表现在还能抵多少。
+    /// 接口的 `Status` 参数区分大小写，但返回的 `Status` 大小写可能和文档示例不一致，
+    /// 所以这里不区分大小写比较。
+    static func summarizeCoupons(_ items: [CouponItem], now: Date) -> [AliyunCouponSummary] {
+        var buckets: [String: AliyunCouponSummary] = [:]
+
+        for item in items {
+            if let status = item.status?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !status.isEmpty,
+               status.caseInsensitiveCompare("AVAILABLE") != .orderedSame {
+                continue
+            }
+            let expiry = parseCouponDate(item.endTime)
+            if let expiry, expiry <= now { continue }
+            guard let amount = item.remainAmount,
+                  let cents = UsageLedger.cents(amount), cents > 0 else { continue }
+
+            let rawCurrency = item.currency?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let currency = rawCurrency.isEmpty ? "CNY" : rawCurrency.uppercased()
+            var bucket = buckets[currency] ?? AliyunCouponSummary(currency: currency,
+                                                                  count: 0,
+                                                                  remainingCents: 0,
+                                                                  nearestExpiry: nil)
+            bucket.count += 1
+            bucket.remainingCents += cents
+            if let expiry {
+                bucket.nearestExpiry = bucket.nearestExpiry.map { min($0, expiry) } ?? expiry
+            }
+            buckets[currency] = bucket
+        }
+
+        return buckets.keys.sorted().compactMap { buckets[$0] }
+    }
+
+    /// 解析 `DescribeCoupon` 的 `EndTime`。
+    ///
+    /// 文档示例省略了秒（`2021-03-06T15:12Z`），`ISO8601DateFormatter` 默认只认带秒的写法，
+    /// 所以再补一个 `HH:mm` 的格式兜底。返回的时间只用于展示「最近到期」，不影响金额。
+    static func parseCouponDate(_ text: String?) -> Date? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return nil
+        }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: text) { return date }
+        iso.formatOptions = [.withInternetDateTime]
+        if let date = iso.date(from: text) { return date }
+
+        let fallback = DateFormatter()
+        fallback.locale = Locale(identifier: "en_US_POSIX")
+        fallback.timeZone = TimeZone(identifier: "UTC")
+        fallback.dateFormat = "yyyy-MM-dd'T'HH:mmXXXXX"
+        return fallback.date(from: text)
     }
 
     /// 时间戳：UTC 的 ISO8601（`2016-02-23T12:46:24Z`）。
@@ -346,6 +498,17 @@ struct AliyunBalanceClient {
                 case mybankCreditAmount = "MybankCreditAmount"
                 case currency = "Currency"
             }
+        }
+    }
+
+    /// `DescribeCoupon` 的返回结构：分页字段和券列表。
+    private struct CouponResponse: Decodable {
+        var data: [CouponItem]?
+        var totalCount: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case data = "Data"
+            case totalCount = "TotalCount"
         }
     }
 
