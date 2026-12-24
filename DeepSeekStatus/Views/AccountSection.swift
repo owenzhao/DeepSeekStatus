@@ -522,7 +522,7 @@ struct AccountSection: View {
                                  spend: balance.monthSpend.map { balance.amount(cents: $0.cents) },
                                  spendLabel: spendLabel(month: monthStart),
                                  spendHelp: String(localized: "aliyun.balance.spendHelp",
-                                                   defaultValue: "This month’s payable amount from the Alibaba Cloud bill. Billing data can lag up to a day."),
+                                                   defaultValue: "This month’s spend from the Alibaba Cloud bill, including the part covered by coupons. Billing data can lag up to a day."),
                                  caption: aliyunCaption(balance),
                                  note: notes.isEmpty ? nil : notes,
                                  beside: coupon.map { summary in

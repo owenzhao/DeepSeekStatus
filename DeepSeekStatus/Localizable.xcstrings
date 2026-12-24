@@ -211,13 +211,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This month’s payable amount from the Alibaba Cloud bill. Billing data can lag up to a day."
+            "value" : "This month’s spend from the Alibaba Cloud bill, including the part covered by coupons. Billing data can lag up to a day."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "阿里云账单里本月的应付金额；账单数据最多延迟一天。"
+            "value" : "阿里云账单里本月的消费金额，含优惠券抵扣的部分；账单数据最多延迟一天。"
           }
         }
       }

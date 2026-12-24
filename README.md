@@ -26,7 +26,7 @@ API key — the balance left on your account, plus an estimate of what you have 
 back-calculated from that balance. An optional **LithosAI** card adds your prepaid credits, this
 month's billed spend, the tier prices of every model it sells and its own sign-in. An optional
 **Aliyun Cloud** card adds your Alibaba Cloud account balance, currently available coupons and this
-month's bill total, read with a RAM AccessKey. Under the cards, the month's spend is added up per
+month's spend, read with a RAM AccessKey. Under the cards, the month's spend is added up per
 currency — RMB and USD stay separate, never converted. Below that sit a monthly pricing calendar and
 a weekly schedule heat map.
 If you want, the countdown can also sit directly next to the menu bar icon.
@@ -80,7 +80,7 @@ The Aliyun Cloud card, with the AccessKey editor next to it:
 | Aliyun Cloud card | AccessKey editor |
 | :---: | :---: |
 | <img src="Preview/balance-aliyun-loaded.png" width="330" alt="Aliyun Cloud card showing the account balance, available coupons and this month's bill"> | <img src="Preview/balance-aliyun.png" width="330" alt="Aliyun Cloud card with the AccessKey fields open"> |
-| *Your Alibaba Cloud balance, its available coupons and this month's bill total, read with a RAM AccessKey through signed requests.* | *ID and secret in place; both live in the macOS Keychain, used only to sign the requests.* |
+| *Your Alibaba Cloud balance, its available coupons and this month's spend, read with a RAM AccessKey through signed requests.* | *ID and secret in place; both live in the macOS Keychain, used only to sign the requests.* |
 
 The schedule views:
 
@@ -178,9 +178,9 @@ menu bar extras.
 | **Left-click** the whale | Open / close the details panel |
 | **Right-click** the whale | Quick menu: preview peak, preview off-peak, follow live time, show countdown in the menu bar, quit |
 | **Account balance** | The panel always shows all three cards. The DeepSeek card's balance appears once an API key is saved. **Refresh** queries every enabled provider immediately; the time of the last successful refresh sits next to the button |
-| **Monthly spend** | Beside each card's balance sits this month's spend. DeepSeek's (Beijing time) is estimated as *opening balance + top-ups you record − balance now*; the **info** button next to it explains the estimate, takes the official **this month's spend** from platform.deepseek.com as a calibration, and records top-ups. The API reports only the balance, so a top-up has to be entered by hand — otherwise it eats into the estimate. LithosAI and Aliyun Cloud report the figure themselves: their cards read the console's billed spend and the month's bill total, with no manual input. The last row under the cards adds those figures up per currency — RMB and USD separately, no exchange rate — and names any provider that is on but could not report a figure |
+| **Monthly spend** | Beside each card's balance sits this month's spend. DeepSeek's (Beijing time) is estimated as *opening balance + top-ups you record − balance now*; the **info** button next to it explains the estimate, takes the official **this month's spend** from platform.deepseek.com as a calibration, and records top-ups. The API reports only the balance, so a top-up has to be entered by hand — otherwise it eats into the estimate. LithosAI and Aliyun Cloud report the figure themselves: their cards read the console's billed spend and the month's bill, with no manual input. Aliyun Cloud's spend includes the part paid by coupons. The last row under the cards adds those figures up per currency — RMB and USD separately, no exchange rate — and names any provider that is on but could not report a figure |
 | **LithosAI card** | The card is always there; its switch decides whether the app checks the balance. With a session, the card shows the prepaid balance, this month's billed spend, **Sign out** and one price line per model it sells — its cheapest tier and advertised speed. Hover a line to see every tier of that model in a floating bubble. Turning the switch off stops the queries — the WebKit session is kept, so turning it back on does not ask you to sign in again. **Sign out** clears this app’s WebView website data, including OAuth sign-in cookies |
-| **Aliyun Cloud card** | The card is always there; its switch decides whether the app checks the balance. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one), currently available coupons beside it, and this month's bill total. Coupons are shown on their own and never added to the balance; the caption gives their count and nearest expiry. Once a coupon is used up or expires, the whole coupon column disappears again. The bill total is the payable amount after coupon deduction, so it needs no split by where the money came from. The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
+| **Aliyun Cloud card** | The card is always there; its switch decides whether the app checks the balance. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one), currently available coupons beside it, and this month's spend. Coupons are shown on their own and never added to the balance; the caption gives their count and nearest expiry. Once a coupon is used up or expires, the whole coupon column disappears again. The monthly spend includes the part a coupon paid for: it is the bill's `PretaxAmount` plus `DeductedByCoupons`, so using a coupon still counts as spend. The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
 | **Enter / Change API Key** | Opens the key field in the panel. The key is stored in the macOS Keychain; **Remove** deletes it |
 | **Preview** picker in the panel | Force the app to *display* peak or off-peak so you can see both looks at any time. It only changes what is drawn, never the real pricing |
 | **Show countdown in the menu bar** | Adds an `HH:MM:SS` countdown next to the whale (off by default) |
@@ -202,8 +202,8 @@ The panel contains one card per provider, so everything about a provider sits in
   switch off — it just stops asking;
 - **Aliyun Cloud** — an on/off switch like LithosAI's, **Access Key** in the title row, your Alibaba
   Cloud account balance (available amount, plus the credit line when the account has one), available
-  coupons in a separate column (never added to the balance), this month's bill total, and the
-  **AccessKey** editor. No key, no requests: the card just asks for one;
+  coupons in a separate column (never added to the balance), this month's spend (including the part
+  paid by coupons), and the **AccessKey** editor. No key, no requests: the card just asks for one;
 - **Monthly total** — the last row under the cards adds the figures up per currency, each on its
   own named line right-aligned with the spend column above; only providers with a figure are
   counted, and a provider that is on but has none is named underneath as *Not counted*;
@@ -269,8 +269,8 @@ It depends on the provider. **DeepSeek** only reports what is left, so the app w
 month the platform's usage page reports). **LithosAI** reports the billed spend directly: the card
 shows the console's total for the current UTC month, grouped by the UTC day each request was served,
 so a call appears once it is billed. **Alibaba Cloud** reports the bill: the card shows the current
-billing cycle's **payable amount** (应付金额), which can lag up to a day and is for reference until
-the final bill for the month is issued. Only the DeepSeek figure needs manual input; a top-up has to
+billing cycle's spend, including the part covered by coupons (`PretaxAmount` + `DeductedByCoupons`),
+which can lag up to a day and is for reference until the final bill for the month is issued. Only the DeepSeek figure needs manual input; a top-up has to
 be entered by hand there, because the app cannot see individual API calls. Without it, the balance
 jumps up and the estimate collapses to ¥0.00. A rise in the **topped-up** part
 of the balance — spending only ever lowers it — puts an orange dot on the info button and prefills the

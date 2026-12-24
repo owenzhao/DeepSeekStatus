@@ -6,8 +6,9 @@ import Foundation
 /// 接口是 `QueryAccountBalance`（BssOpenApi 2017-12-14）：没有业务参数，只要一组
 /// AccessKey 就能查到账号的可用额度。查询本身不计费，也不会产生任何账单。
 ///
-/// 本月消费来自同一组接口的 `QueryBillOverview`：账单总览按产品列出这个账期的应付金额，
-/// 加起来就是控制台上「本月应付」的数。它是余额之外另一次只读查询，失败不影响余额。
+/// 本月消费来自同一组接口的 `QueryBillOverview`：账单总览按产品列出这个账期的应付金额
+/// （已扣优惠券），把优惠券抵扣加回去才是这个月的消费。它是余额之外另一次只读查询，
+/// 失败不影响余额。
 struct AliyunBalance: Equatable, Sendable {
 
     /// 可用额度：账号里现在能用的钱。
@@ -19,7 +20,7 @@ struct AliyunBalance: Equatable, Sendable {
     /// 币种：`CNY` / `USD` / `JPY`。
     var currency: String
 
-    /// 本月账单的应付金额（已扣优惠券）。账单接口没查到时为 nil。
+    /// 本月消费：优惠券抵扣也计入，不是应付金额。账单接口没查到时为 nil。
     var monthSpend: MonthSpend? = nil
     /// 账单接口失败的原因；余额本身不受影响。
     var monthSpendNote: String? = nil
@@ -32,7 +33,7 @@ struct AliyunBalance: Equatable, Sendable {
     struct MonthSpend: Equatable, Sendable {
         /// 账期所在月份的月初（北京时间）。
         var periodStart: Date
-        /// 应付金额（分）。
+        /// 本月消费（分，含优惠券抵扣）。
         var cents: Int
     }
 
@@ -227,22 +228,33 @@ struct AliyunBalanceClient {
         return balance
     }
 
-    /// 查询某个账期的本月应付金额（分）。
+    /// 查询某个账期的本月消费（分）。
     ///
-    /// `billingCycle` 的格式是 `YYYY-MM`。账单总览按产品给出每个账期的 `PretaxAmount`（应付金额，
-    /// 已经扣过优惠券），加起来就是控制台「月账单概览」里的那个数；账单金额是 JSON 数字，
-    /// 这里换成整数分。
+    /// `billingCycle` 的格式是 `YYYY-MM`。账单总览按产品给出 `PretaxAmount`（应付金额，
+    /// 已经扣过优惠券）和 `DeductedByCoupons`（优惠券抵扣）。消费要把后者加回去，否则
+    /// 用优惠券支付的部分就不会出现在「本月消费」里。
     func fetchMonthSpend(accessKeyID: String,
                          accessKeySecret: String,
                          billingCycle: String) async throws -> Int {
         let data = try await call(action: Self.billAction,
                                   fields: ["BillingCycle": billingCycle],
                                   accessKeyID: accessKeyID, accessKeySecret: accessKeySecret)
-        guard let payload = try? JSONDecoder().decode(BillResponse.self, from: data) else {
+        guard let cents = Self.parseMonthSpend(data) else {
             throw AliyunBalanceError.decoding
         }
+        return cents
+    }
+
+    /// 从 `QueryBillOverview` 的响应算本月消费（分）。
+    ///
+    /// 每个产品一行：`PretaxAmount` 是扣过优惠券的应付金额，加上 `DeductedByCoupons`
+    /// 才是优惠券抵扣前的消费。没有 `DeductedByCoupons` 的行（例如没用券的产品）按 0。
+    static func parseMonthSpend(_ data: Data) -> Int? {
+        guard let payload = try? JSONDecoder().decode(BillResponse.self, from: data) else {
+            return nil
+        }
         let total = (payload.data?.items?.item ?? []).reduce(Decimal.zero) { sum, item in
-            sum + item.pretaxAmount
+            sum + item.pretaxAmount + item.deductedByCoupons
         }
         return max(0, AliyunBalance.cents(total))
     }
@@ -514,9 +526,9 @@ struct AliyunBalanceClient {
 
     /// 账单总览（`QueryBillOverview`）的返回结构。
     ///
-    /// 只取 `Data.Items.Item[].PretaxAmount`：它是这笔账单的应付金额，按产品各一行；
-    /// 账期内的所有行相加就是控制台上的本月应付。金额在文档里是数字，也兼容字符串，
-    /// 因为别的 BssOpenApi 接口对同类字段有时给字符串。
+    /// 每行取 `PretaxAmount`（已扣优惠券的应付金额）和 `DeductedByCoupons`（优惠券抵扣），
+    /// 两者相加才是本月消费。金额在文档里是数字，也兼容字符串，因为别的 BssOpenApi
+    /// 接口对同类字段有时给字符串。
     private struct BillResponse: Decodable {
         var data: Payload?
 
@@ -542,23 +554,36 @@ struct AliyunBalanceClient {
 
         struct Item: Decodable {
             var pretaxAmount: Decimal
+            /// 优惠券抵扣。`PretaxAmount` 已经减去这笔钱，算消费时要加回来。
+            var deductedByCoupons: Decimal
 
             private enum CodingKeys: String, CodingKey {
                 case pretaxAmount = "PretaxAmount"
+                case deductedByCoupons = "DeductedByCoupons"
             }
 
             init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
-                if let value = try? container.decode(Decimal.self, forKey: .pretaxAmount) {
-                    pretaxAmount = value
-                } else if let text = try? container.decode(String.self, forKey: .pretaxAmount),
-                          let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) {
-                    pretaxAmount = value
-                } else {
+                guard let pretaxAmount = Self.decimal(in: container, forKey: .pretaxAmount) else {
                     throw DecodingError.dataCorruptedError(forKey: .pretaxAmount,
                                                            in: container,
                                                            debugDescription: "Missing PretaxAmount")
                 }
+                self.pretaxAmount = pretaxAmount
+                deductedByCoupons = Self.decimal(in: container, forKey: .deductedByCoupons) ?? 0
+            }
+
+            /// 把 JSON 数字或字符串金额解成 Decimal；缺失或无法解析时返回 nil。
+            private static func decimal(in container: KeyedDecodingContainer<CodingKeys>,
+                                        forKey key: CodingKeys) -> Decimal? {
+                if let value = try? container.decode(Decimal.self, forKey: key) {
+                    return value
+                }
+                if let text = try? container.decode(String.self, forKey: key),
+                   let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) {
+                    return value
+                }
+                return nil
             }
         }
     }

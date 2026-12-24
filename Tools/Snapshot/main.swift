@@ -850,6 +850,42 @@ func checkAliyunCoupons() {
     print(failures == 0 ? "阿里云优惠券汇总全部通过 ✅" : "阿里云优惠券汇总失败 \(failures) 项 ❌")
 }
 
+/// 核对账单总览的解码和本月消费：`PretaxAmount` 已经扣过优惠券，要加回 `DeductedByCoupons`，
+/// 否则用券支付的部分不会计入本月消费。
+func checkAliyunMonthSpend() {
+    let json = """
+    {
+      "Data": {
+        "BillingCycle": "2026-12",
+        "Items": {
+          "Item": [
+            {"PretaxAmount": 2.55, "DeductedByCoupons": 1.06251088},
+            {"PretaxAmount": 0.40},
+            {"PretaxAmount": "0.05", "DeductedByCoupons": "0.02"},
+            {"PretaxAmount": 1.00, "DeductedByCoupons": 0}
+          ]
+        }
+      }
+    }
+    """
+    var failures = 0
+    func expect(_ condition: Bool, _ label: String) {
+        print("\(condition ? "✅" : "❌") \(label)")
+        if !condition { failures += 1 }
+    }
+
+    expect(AliyunBalanceClient.parseMonthSpend(Data(json.utf8)) == 508,
+           "本月消费 = 应付金额 + 优惠券抵扣（含字符串金额和缺省抵扣字段）")
+    expect(AliyunBalanceClient.parseMonthSpend(Data("{}".utf8)) == 0,
+           "空账单总览按 0 处理")
+    expect(AliyunBalanceClient.parseMonthSpend(Data("{\"Data\":{\"Items\":{\"Item\":[{\"DeductedByCoupons\":1}]}}}".utf8)) == nil,
+           "缺少 PretaxAmount 的账单行不能解码")
+    expect(AliyunBalanceClient.parseMonthSpend(Data("not json".utf8)) == nil,
+           "坏 JSON 返回 nil")
+
+    print(failures == 0 ? "阿里云本月消费全部通过 ✅" : "阿里云本月消费失败 \(failures) 项 ❌")
+}
+
 // MARK: - 本月消费账本自检
 
 /// 核对「用余额倒算本月消费」的账算得对不对。
@@ -997,6 +1033,7 @@ MainActor.assumeIsolated {
     case "aliyun":
         checkAliyunSignature()
         checkAliyunCoupons()
+        checkAliyunMonthSpend()
     case "usage":
         checkUsage()
     default:

@@ -223,8 +223,10 @@ is `en`.
   the app maps to its own "no permission" message — the key itself was accepted, so the signature is
   fine.
 - **Monthly bill**: `QueryBillOverview` (same version, `BillingCycle=YYYY-MM` in Beijing time) returns
-  one `Data.Items.Item` per product, each with `PretaxAmount` (应付金额). `fetchMonthSpend` sums them
-  into integer cents and the card shows the total as *Spent in …*. The bill query runs in parallel
+  one `Data.Items.Item` per product, each with `PretaxAmount` (应付金额, already after coupon
+  deduction) and `DeductedByCoupons` (优惠券抵扣). `fetchMonthSpend` sums `PretaxAmount +
+  DeductedByCoupons` per row into integer cents, so spend a coupon paid for still counts as spend,
+  and the card shows the total as *Spent in …*. The bill query runs in parallel
   with `QueryAccountBalance`: if it fails the card keeps the balance and writes the reason underneath;
   only a balance failure fails the card. Billing data lags up to 24 hours and the current cycle is for
   reference until the final bill, so this is the bill overview's number, not an invoice.
@@ -240,8 +242,10 @@ is `en`.
   one coupon for the balance’s currency is still available, not expired and has money left — once
   it is used up or expires, the card goes back to its two columns instead of showing a “—”. A
   coupon failure is only a `couponNote` under the card, like the bill failure: the balance and
-  other data stay intact. The monthly spend column is unchanged: `QueryBillOverview`’s
-  `PretaxAmount` is the 应付金额 after coupon deduction, so there is no need to split it by source.
+  other data stay intact. The monthly spend column adds the coupon deduction back:
+  `QueryBillOverview`’s `PretaxAmount` is the 应付金额 after coupons, so `PretaxAmount +
+  DeductedByCoupons` is the spend before coupons; using a coupon lowers its remaining balance but
+  does not lower the month’s spend. The coupon column is the remaining balance, not the amount used.
 - **No STS**: an STS credential (RAM role / temporary AccessKey) needs a `SecurityToken` parameter in
   the signed request. The app does not send one, so only long-lived AccessKeys work.
 - **Signature**: Alibaba Cloud's RPC signature is implemented in `AliyunRPCSignature` rather than
@@ -375,10 +379,12 @@ The other two cards do not need an estimate, because both providers expose the n
   the console bundle — so it may change; a failure leaves the balance intact and writes the reason
   under it, while a 401 still signs the card out.
 - **Alibaba Cloud** — `QueryBillOverview` (BssOpenApi 2017-12-14) with `BillingCycle=YYYY-MM` (Beijing
-  time) returns one `Data.Items.Item` per product, each carrying `PretaxAmount` (应付金额). The client
-  sums those into integer cents. It runs concurrently with the balance query, keeps the balance if
-  the bill query fails, and stores that failure as `monthSpendNote`. Billing data lags up to a day and
-  the current cycle is for reference, so the row is a close estimate rather than the final invoice.
+  time) returns one `Data.Items.Item` per product, each carrying `PretaxAmount` (应付金额) and
+  `DeductedByCoupons` (优惠券抵扣). The client sums `PretaxAmount + DeductedByCoupons` into integer
+  cents, so the portion covered by coupons is included. It runs concurrently with the balance query,
+  keeps the balance if the bill query fails, and stores that failure as `monthSpendNote`. Billing data
+  lags up to a day and the current cycle is for reference, so the row is a close estimate rather than
+  the final invoice.
 
 Both figures are drawn by `BalanceMoneyBlock` — the same 余额 / 本月消费 columns as DeepSeek's
 estimate — and share the `usage.spent` key. Their tooltips
@@ -469,7 +475,7 @@ Renders the real SwiftUI views with `ImageRenderer`; no window, no screen record
 ./Tools/render-preview.sh schedule     # pricing schedule self-check
 ./Tools/render-preview.sh rates        # provider price sheet self-check (fixed tiers stay fixed)
 ./Tools/render-preview.sh usage        # monthly spend ledger self-check
-./Tools/render-preview.sh aliyun       # Alibaba Cloud RPC signature + coupon summary self-check
+./Tools/render-preview.sh aliyun       # Alibaba Cloud RPC signature + coupon summary + month spend self-check
 ./Tools/render-preview.sh candidates   # menu bar color candidate sheet
 ```
 
@@ -638,6 +644,11 @@ period multiplier was divided into the fixed tiers once, which doubled every Lit
 ✅ CNY 剩余金额 = 25.00 + 5.50 = 30.50（不是面值）
 …
 阿里云优惠券汇总全部通过 ✅
+✅ 本月消费 = 应付金额 + 优惠券抵扣（含字符串金额和缺省抵扣字段）
+✅ 空账单总览按 0 处理
+✅ 缺少 PretaxAmount 的账单行不能解码
+✅ 坏 JSON 返回 nil
+阿里云本月消费全部通过 ✅
 ```
 
 A panel placement check on a 2560×1410 display, with the status item at `(1359, 1414, 46, 22)`:
