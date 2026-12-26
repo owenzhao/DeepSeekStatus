@@ -337,15 +337,23 @@ screen.
   later top-ups and later balance movement are added. It also removes the mid-month "Tracking
   since …" note, is cleared at a month rollover, and clears any detected top-up (that money is
   already inside the official figure). Calibration needs a successful reading; the overlay only
-  exists while the store is `.loaded`.
+  exists while the store is `.loaded`. The input is only offered while the month's coverage is
+  incomplete (`startedLate`: the first launch came mid-month, or the app missed the month boundary). Once
+  calibrated, the popover shows just the calibration date and a Recalibrate link; a month tracked
+  from its start says no calibration is needed, with a link to override. Neither case keeps an
+  empty "required" field on screen.
 - **Top-ups**: spending only ever lowers `toppedUpBalance`, so an increase is a top-up the app was
   not told about. That increase accumulates in `detected` — persisted, so a top-up made while the
   app was closed is still noticed on the next launch — and the info button gets an orange dot while
-  the popover prefills the amount. Recording it is not optional: without the amount the balance
-  jump cancels real spending and `spent` clamps to 0. Prompts are dropped at a month rollover,
-  because that top-up is already part of the new month's opening balance; an increase seen on the
-  rollover sample is detected again by the same `record` call. Recording a top-up before the next
-  refresh bumps the `toppedUpBalance` baseline so the same top-up is not prompted twice.
+  the popover prefills the amount. The prefill rounds the increase up to a whole yuan
+  (`suggestedTopUpAmount(forDetected:)`): the balance is sampled, so usage between the last check
+  and the top-up check shrinks the rise — a ¥100 top-up can show as ¥99.97. The field stays
+  editable. It is only drawn while a top-up is pending; otherwise the popover offers a manual-entry
+  link instead. Recording it is not optional: without the amount the balance jump cancels real
+  spending and `spent` clamps to 0. Prompts are dropped at a month rollover, because that top-up is
+  already part of the new month's opening balance; an increase seen on the rollover sample is
+  detected again by the same `record` call. Recording a top-up before the next refresh bumps the
+  `toppedUpBalance` baseline so the same top-up is not prompted twice.
 - **Popover**: `AccountSection` draws a scrim + card as an overlay on the card column. A real
   SwiftUI/AppKit popover would be a separate window below the panel's `.statusBar` level, and it
   would also count as "outside" to the panel's dismiss monitors. The overlay keeps the panel's
@@ -363,7 +371,8 @@ screen.
 `./Tools/render-preview.sh usage` pins the arithmetic: the first reading, month rollover with and
 without a usable previous reading, top-up detection, recording a top-up (and recording it before the
 next refresh, which must not prompt again), discarding a stale prompt, calibration and its rollover,
-the JSON round trip, and both amount parsers.
+the JSON round trip, both amount parsers, and the whole-yuan prefill (99.97 → 100.00, which also puts
+the 0.03 spent between the two readings back into the month).
 
 ### 2.11 Monthly spend from the providers' billing APIs
 

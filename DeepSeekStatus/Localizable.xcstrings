@@ -2657,18 +2657,18 @@
       }
     },
     "usage.info.detected" : {
-      "comment" : "DeepSeek card: a top-up was detected from the topped-up balance and prefilled. %@ is the amount.",
+      "comment" : "DeepSeek card: a top-up was detected from the topped-up balance. %1$@ is the increase seen, %2$@ the rounded amount prefilled below.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The balance rose %@; it is filled into the amount below."
+            "value" : "The topped-up balance rose %1$@; rounded up to a whole amount, %2$@ is filled in below."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "余额增加了 %@，已填入下面的充值金额。"
+            "value" : "充值余额增加了 %1$@；按整元向上取整后，下面预填了 %2$@。"
           }
         }
       }
@@ -2690,6 +2690,23 @@
         }
       }
     },
+    "usage.info.detected.why" : {
+      "comment" : "DeepSeek card: why the detected top-up increase can be slightly less than the amount paid.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage between two balance checks makes the rise a little smaller than the real top-up."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两次余额查询之间用掉的钱，会让这个增量略低于实际充值额。"
+          }
+        }
+      }
+    },
     "usage.info.intro" : {
       "comment" : "DeepSeek card: explains how the monthly spend is estimated.",
       "localizations" : {
@@ -2703,6 +2720,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "余额接口只返回当前余额，所以这个数是倒算的：期初余额 + 已记录的充值 − 当前余额。"
+          }
+        }
+      }
+    },
+    "usage.info.official.auto" : {
+      "comment" : "DeepSeek card: the month was tracked from its start, so the website figure is optional.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This month is tracked from the start, so no calibration is needed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本月从月初开始统计，不需要校准。"
+          }
+        }
+      }
+    },
+    "usage.info.official.calibrate" : {
+      "comment" : "DeepSeek card: reveal the website-figure field for an optional calibration.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrate…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用官网数字校准…"
           }
         }
       }
@@ -2730,7 +2781,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "\"Open the usage page on platform.deepseek.com, check this month’s spend, and enter it here; the month continues from that number.\""
+            "value" : "Open the usage page on platform.deepseek.com, check this month’s spend, and enter it here; the month continues from that number."
           }
         },
         "zh-Hans" : {
@@ -2771,6 +2822,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "官网数字"
+          }
+        }
+      }
+    },
+    "usage.info.official.recalibrate" : {
+      "comment" : "DeepSeek card: reveal the website-figure field again after a previous calibration.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recalibrate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新校准"
           }
         }
       }
@@ -2843,6 +2911,23 @@
         }
       }
     },
+    "usage.info.topUp.manual" : {
+      "comment" : "DeepSeek card: reveal the top-up amount field when no rise has been detected.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record a top-up by hand"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手动记录一笔充值"
+          }
+        }
+      }
+    },
     "usage.info.topUp.title" : {
       "comment" : "DeepSeek card: section title of the top-up input.",
       "localizations" : {
@@ -2861,18 +2946,18 @@
       }
     },
     "usage.info.why.body" : {
-      "comment" : "DeepSeek card: the reason manual input is unavoidable.",
+      "comment" : "DeepSeek card: why spend and the top-up amount cannot come straight from the API.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The API returns one balance number — it cannot see individual calls or how much you topped up. Those two have to come from you."
+            "value" : "The API returns one balance number: it cannot see individual calls or how much you topped up. Spend is inferred from the balance; a top-up is noticed when the topped-up balance rises, but you confirm the amount."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接口只给一个余额数字，看不到每笔调用，也看不到你充了多少；这两类数字只能手动补。"
+            "value" : "余额接口只给一个当前余额，看不到每笔调用，也看不到你充了多少。消费靠余额的变化倒算；充值靠充值余额变多来发现，但金额要由你确认。"
           }
         }
       }

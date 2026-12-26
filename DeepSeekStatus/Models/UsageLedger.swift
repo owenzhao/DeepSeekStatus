@@ -255,6 +255,16 @@ struct UsageLedger: Codable, Equatable {
 
     // MARK: - 金额换算
 
+    /// 预填补多少：检测到的充值余额增量只是实际充值额的下限，上一次读数之后用掉的量
+    /// 会把它抵小（充 ¥100、两次查询之间用掉 ¥0.03，看到的就是 ¥99.97）。
+    ///
+    /// 日常充值都是整元，所以预填时把增量向上凑到整元；这只是给输入框的建议值，
+    /// 用户点「添加」前还可以改成别的金额（官方也支持自定义金额）。
+    static func suggestedTopUpAmount(forDetected detected: Int) -> Int {
+        guard detected > 0 else { return 0 }
+        return (detected + 99) / 100 * 100
+    }
+
     /// 把接口里的金额字符串（"110.00"）换成「分」。
     static func cents(_ text: String) -> Int? {
         guard let value = Decimal(string: text, locale: Self.posixLocale) else { return nil }

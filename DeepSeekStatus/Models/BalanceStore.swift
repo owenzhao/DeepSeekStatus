@@ -52,11 +52,18 @@ final class BalanceStore: ObservableObject {
     /// 充值金额的错误提示。
     @Published private(set) var topUpError: String?
 
+    /// 没有检测到余额变多时，是否展开手动记一笔充值的输入。
+    @Published var isEnteringTopUp = false
+
     /// 官网「本月消费」输入。
     @Published var officialSpentDraft = ""
 
     /// 官网数字的错误提示。
     @Published private(set) var officialSpentError: String?
+
+    /// 是否展开官网「本月消费」输入。只有统计没从月初开始、或用户点了「重新校准」
+    /// 时才展开；平时只显示一行结果，不摆一个看起来像必填的输入框。
+    @Published var isEnteringOfficialSpent = false
 
     /// 是否展开「输入 / 更换 API Key」编辑器。
     @Published var isEditingKey = false
@@ -301,13 +308,17 @@ final class BalanceStore: ObservableObject {
 
     // MARK: - 本月消费与充值
 
-    /// 展开「本月消费」说明弹层。检测到余额变多时，把那一笔预填进充值输入框。
+    /// 展开「本月消费」说明弹层。检测到余额变多时，把那一笔按整元预填进充值输入框。
     func showUsageInfo(currency: String) {
         usageInfoCurrency = currency
-        topUpDraft = usage.detected[currency].map(UsageLedger.amountText(cents:)) ?? ""
+        topUpDraft = usage.detected[currency].map {
+            UsageLedger.amountText(cents: UsageLedger.suggestedTopUpAmount(forDetected: $0))
+        } ?? ""
         officialSpentDraft = ""
         officialSpentError = nil
         topUpError = nil
+        isEnteringTopUp = false
+        isEnteringOfficialSpent = false
         isShowingUsageInfo = true
     }
 
@@ -319,6 +330,22 @@ final class BalanceStore: ObservableObject {
         officialSpentDraft = ""
         topUpError = nil
         officialSpentError = nil
+        isEnteringTopUp = false
+        isEnteringOfficialSpent = false
+    }
+
+    /// 已校准过的月份想重新对一次官网数字：展开空白输入。
+    func beginEditingOfficialSpent() {
+        officialSpentDraft = ""
+        officialSpentError = nil
+        isEnteringOfficialSpent = true
+    }
+
+    /// 没检测到余额变多（App 没看到那笔充值）：展开空白的手动充值输入。
+    func beginTopUp() {
+        topUpDraft = ""
+        topUpError = nil
+        isEnteringTopUp = true
     }
 
     /// 登记一笔充值，然后立刻刷新余额——充值后余额已经变多，倒算才马上对得上。

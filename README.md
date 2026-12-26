@@ -66,14 +66,14 @@ The key editor and a failed refresh, straight in the DeepSeek card:
 
 Each card shows this month's spend beside its balance, and the cards add up to a monthly total at the
 bottom — RMB and USD counted separately, never converted. DeepSeek's number is an estimate, so its
-info button opens the explanation, the official figure from the website and the top-up log; LithosAI
-and Aliyun Cloud read theirs from the providers' billing APIs instead, so there is nothing to enter
-by hand:
+info button opens the explanation and, only when it is actually needed, a top-up confirmation or the
+official figure from the website; LithosAI and Aliyun Cloud read theirs from the providers' billing
+APIs instead, so there is nothing to enter by hand:
 
 | The spend popover | Same popover in dark mode |
 | :---: | :---: |
-| <img src="Preview/balance-usage-info.png" width="330" alt="DeepSeek card with the monthly spend popover open, showing the official figure and top-up fields"> | <img src="Preview/balance-usage-info-dark.png" width="330" alt="The same monthly spend popover in dark mode"> |
-| *Explains the back-calculation, takes the official figure from the website as a calibration, and keeps this month's top-ups editable.* | *The same popover in dark mode — the scrim keeps the cards behind it readable.* |
+| <img src="Preview/balance-usage-info.png" width="330" alt="DeepSeek card with the monthly spend popover open, showing a detected top-up rounded up to a whole amount and the calibration date"> | <img src="Preview/balance-usage-info-dark.png" width="330" alt="The same monthly spend popover in dark mode"> |
+| *Explains the back-calculation, confirms a detected top-up (rounded up to a whole yuan), and only asks for the website figure when the month was not tracked from its start.* | *The same popover in dark mode — the scrim keeps the cards behind it readable.* |
 
 The Aliyun Cloud card, with the AccessKey editor next to it:
 
@@ -178,7 +178,7 @@ menu bar extras.
 | **Left-click** the whale | Open / close the details panel |
 | **Right-click** the whale | Quick menu: preview peak, preview off-peak, follow live time, show countdown in the menu bar, quit |
 | **Account balance** | The panel always shows all three cards. The DeepSeek card's balance appears once an API key is saved. **Refresh** queries every enabled provider immediately; the time of the last successful refresh sits next to the button |
-| **Monthly spend** | Beside each card's balance sits this month's spend. DeepSeek's (Beijing time) is estimated as *opening balance + top-ups you record − balance now*; the **info** button next to it explains the estimate, takes the official **this month's spend** from platform.deepseek.com as a calibration, and records top-ups. The API reports only the balance, so a top-up has to be entered by hand — otherwise it eats into the estimate. LithosAI and Aliyun Cloud report the figure themselves: their cards read the console's billed spend and the month's bill, with no manual input. Aliyun Cloud's spend includes the part paid by coupons. The last row under the cards adds those figures up per currency — RMB and USD separately, no exchange rate — and names any provider that is on but could not report a figure |
+| **Monthly spend** | Beside each card's balance sits this month's spend. DeepSeek's (Beijing time) is estimated as *opening balance + top-ups you record − balance now*; the **info** button next to it explains the estimate, confirms a detected top-up, and — only when the month was not tracked from its start — takes the official **this month's spend** from platform.deepseek.com as a calibration. The API reports only the balance, so a top-up still has to be confirmed by hand — otherwise it eats into the estimate. LithosAI and Aliyun Cloud report the figure themselves: their cards read the console's billed spend and the month's bill, with no manual input. Aliyun Cloud's spend includes the part paid by coupons. The last row under the cards adds those figures up per currency — RMB and USD separately, no exchange rate — and names any provider that is on but could not report a figure |
 | **LithosAI card** | The card is always there; its switch decides whether the app checks the balance. With a session, the card shows the prepaid balance, this month's billed spend, **Sign out** and one price line per model it sells — its cheapest tier and advertised speed. Hover a line to see every tier of that model in a floating bubble. Turning the switch off stops the queries — the WebKit session is kept, so turning it back on does not ask you to sign in again. **Sign out** clears this app’s WebView website data, including OAuth sign-in cookies |
 | **Aliyun Cloud card** | The card is always there; its switch decides whether the app checks the balance. Paste an AccessKey ID + secret and the card shows your Alibaba Cloud account balance (available amount, plus the credit line when there is one), currently available coupons beside it, and this month's spend. Coupons are shown on their own and never added to the balance; the caption gives their count and nearest expiry. Once a coupon is used up or expires, the whole coupon column disappears again. The monthly spend includes the part a coupon paid for: it is the bill's `PretaxAmount` plus `DeductedByCoupons`, so using a coupon still counts as spend. The AccessKey is stored in the macOS Keychain; **Remove** deletes it and stops the queries |
 | **Enter / Change API Key** | Opens the key field in the panel. The key is stored in the macOS Keychain; **Remove** deletes it |
@@ -194,7 +194,7 @@ The panel contains one card per provider, so everything about a provider sits in
   price" comparison bar, the countdown to the next switch plus how far through the current block you
   are, and then the balance once an API key is saved (with the granted part spelled out when there
   is any), with the month's spend estimate in the right-hand column and an **info** button for the
-  official figure and top-ups;
+  explanation, top-up confirmation and an optional website calibration;
 - **LithosAI** — an on/off switch, **Sign out** in the title row, the prepaid balance and this
   month's billed spend side by side, and one line per model it sells (Kimi K3, DeepSeek V4.1 Flash,
   GLM-5.3, GLM-5.3-Flash): the cheapest tier on sale with its advertised speed, with the rest of that
@@ -270,13 +270,17 @@ month the platform's usage page reports). **LithosAI** reports the billed spend 
 shows the console's total for the current UTC month, grouped by the UTC day each request was served,
 so a call appears once it is billed. **Alibaba Cloud** reports the bill: the card shows the current
 billing cycle's spend, including the part covered by coupons (`PretaxAmount` + `DeductedByCoupons`),
-which can lag up to a day and is for reference until the final bill for the month is issued. Only the DeepSeek figure needs manual input; a top-up has to
-be entered by hand there, because the app cannot see individual API calls. Without it, the balance
-jumps up and the estimate collapses to ¥0.00. A rise in the **topped-up** part
+which can lag up to a day and is for reference until the final bill for the month is issued. Only the
+DeepSeek figure needs manual input: a rise in the **topped-up** part
 of the balance — spending only ever lowers it — puts an orange dot on the info button and prefills the
-amount. If you want the exact figure, open the info button and enter the **official monthly spend**
-shown on platform.deepseek.com: the month is calibrated to that number, and the estimate keeps
-counting from there. Below the cards, those figures are added up per currency: RMB only with RMB,
+amount. The prefill rounds up to a whole yuan, because usage between two balance checks can make a
+¥100 top-up read as ¥99.97; the field stays editable. Without recording the top-up, the balance
+jump cancels real spending and the estimate collapses to ¥0.00. If the month was not tracked from
+its first moment — the first launch came mid-month, or the app missed the month boundary — the info
+popover asks once for the **official monthly spend** shown on platform.deepseek.com and continues
+from that number. Once calibrated (or when the month was tracked from the start), the field is not
+kept on screen: only the date and a Recalibrate link remain. Below the cards, those figures are
+added up per currency: RMB only with RMB,
 USD only with USD, no exchange rate is applied. A provider whose switch is on but whose figure is
 missing — not signed in, or the balance / bill request failed — is named *Not counted* under the
 total instead of being guessed. Two honest limits: an expiring granted balance looks like spend, and

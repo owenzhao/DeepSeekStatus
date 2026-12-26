@@ -592,7 +592,8 @@ func renderBalanceCards() {
                      width: 320, name: name)
     }
 
-    // 本月消费说明弹层：检测到一笔充值（输入框已预填）、本月已记录的一笔，以及官网数字入口。
+    // 本月消费说明弹层（已校准）：检测到一笔充值，按整元预填（99.97 → 100.00）；
+    // 官网输入框收起，只留一行校准日期。
     let toppedUp = DeepSeekBalance(isAvailable: true,
                                    balanceInfos: [.init(currency: "CNY",
                                                         totalBalance: "210.00",
@@ -601,10 +602,15 @@ func renderBalanceCards() {
     let usageInfo = BalanceStore.preview(state: .loaded(toppedUp),
                                          usage: .preview(opening: 11_000,
                                                          current: 21_000,
-                                                         detected: 10_000,
+                                                         detected: 9_997,
                                                          topUps: [.init(date: Date(),
                                                                         currency: "CNY",
-                                                                        amount: 5_000)]))
+                                                                        amount: 5_000)],
+                                                         daysIntoMonth: 12,
+                                                         calibration: .init(date: Date(),
+                                                                            spent: 1_234,
+                                                                            balance: 21_000,
+                                                                            credits: 5_000)))
     usageInfo.showUsageInfo(currency: "CNY")
     renderHosted(AccountSection(store: usageInfo,
                                 lithos: .preview(enabled: true, state: .loaded(.sample)),
@@ -633,6 +639,28 @@ func renderBalanceCards() {
                     .padding(15)
                     .background(Color(nsColor: .windowBackgroundColor)),
                  width: 320, name: "balance-usage-calibrated")
+
+    // 月中才开始统计：弹层里才摆出官网数字的输入框。
+    let firstRun = BalanceStore.preview(usage: .preview(opening: 12_234,
+                                                        current: 11_000,
+                                                        daysIntoMonth: 12))
+    firstRun.showUsageInfo(currency: "CNY")
+    renderHosted(AccountSection(store: firstRun,
+                                lithos: .preview(), aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-usage-first-run")
+
+    // 月初就在统计、没校准过：同样不摆输入框，只留一个可选的校准入口。
+    let autoTracked = BalanceStore.preview(usage: .preview())
+    autoTracked.showUsageInfo(currency: "CNY")
+    renderHosted(AccountSection(store: autoTracked,
+                                lithos: .preview(), aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: Date()), period: .peak)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-usage-auto")
 
     // 月中才开始统计：金额下面多一行「从哪天开始统计」。
     renderHosted(AccountSection(store: .preview(usage: .preview(opening: 12_234,
@@ -892,6 +920,7 @@ func checkAliyunMonthSpend() {
 ///
 /// 这套算法没有第二个数据源可以对账（余额接口只给一个余额），所以把几个关键场景钉死：
 /// 跨月怎么翻页、充值怎么发现、充值怎么补回倒算、隔太久没打开怎么重新开始。
+@MainActor
 func checkUsage() {
     let calendar = DeepSeekPricing.calendar
 
@@ -1010,6 +1039,29 @@ func checkUsage() {
     expect((try? UsageLedger.parseAmount("abc")) == nil, "文字不是合法充值")
     expect((try? UsageLedger.parseSpentAmount("0")) == 0, "官网本月消费可以是 0")
     expect((try? UsageLedger.parseSpentAmount("12.34")) == 1234, "官网本月消费 12.34 → 1234 分")
+
+    // 12. 充值余额的增量会被两次读数之间的用量抵小：预填按整元向上取整，
+    //     登记整元之后那点用量也重新算回消费里。
+    expect(UsageLedger.suggestedTopUpAmount(forDetected: 9_997) == 10_000,
+           "检测到 99.97：按整元预填 100.00",
+           describe(UsageLedger.suggestedTopUpAmount(forDetected: 9_997)))
+    expect(UsageLedger.suggestedTopUpAmount(forDetected: 10_000) == 10_000,
+           "检测到整数 100 原样预填")
+    var roundedTopUp = UsageLedger.empty
+    roundedTopUp.record(balance(total: "100.00", toppedUp: "100.00"), at: date(2026, 2, 10, 12, 0))
+    roundedTopUp.record(balance(total: "199.97", toppedUp: "199.97"), at: date(2026, 2, 10, 12, 5))
+    expect(roundedTopUp.detected["CNY"] == 9_997, "充值 100、两次读数之间用掉 0.03 → 检测到 99.97",
+           describe(roundedTopUp.detected["CNY"]))
+    roundedTopUp.addTopUp(currency: "CNY", amount: 10_000, at: date(2026, 2, 10, 12, 6))
+    expect(roundedTopUp.detected["CNY"] == nil, "按整元登记 100 后不再提示")
+    expect(roundedTopUp.spent(currency: "CNY") == 3, "登记整元 100 后，读数间的 0.03 用量也计回消费",
+           describe(roundedTopUp.spent(currency: "CNY")))
+
+    // 弹层用的是这个取整后的预填值；从月初开始统计时不展开官网数字输入。
+    let store = BalanceStore.preview(usage: .preview(detected: 9_997))
+    store.showUsageInfo(currency: "CNY")
+    expect(store.topUpDraft == "100.00", "弹层把检测到的 99.97 预填为 100.00", store.topUpDraft)
+    expect(!store.isEnteringOfficialSpent, "从月初开始统计时不展开官网数字输入")
 
     print(failures == 0 ? "用量账本全部通过 ✅" : "用量账本失败 \(failures) 项 ❌")
 }

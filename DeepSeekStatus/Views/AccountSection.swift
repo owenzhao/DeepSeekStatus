@@ -942,6 +942,50 @@ struct AccountSection: View {
 
             BalanceCardSeparator()
 
+            officialSpendSection(info)
+
+            BalanceCardSeparator()
+
+            topUpSection(info)
+
+            BalanceCardSeparator()
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(localized: "usage.info.why.title", defaultValue: "Why fill it in by hand"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(WhaleTheme.contentTint)
+                Text(String(localized: "usage.info.why.body",
+                            defaultValue: "The API returns one balance number: it cannot see individual calls or how much you topped up. Spend is inferred from the balance; a top-up is noticed when the topped-up balance rises, but you confirm the amount."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(nsColor: .windowBackgroundColor))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.03))
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.20))
+        )
+    }
+
+    /// 官网数字这一块。只有这个月的统计没从月初开始（第一次用 App 在月中，或者跨月时
+    /// App 没开着）才摆输入框；已经校准过的月份只留一句日期和「重新校准」的链接。
+    /// 月初就在统计的月份不用校准，只给一个可选的入口——输入框不再一直摆在那里
+    /// 让人以为非填不可。
+    @ViewBuilder
+    private func officialSpendSection(_ info: DeepSeekBalance.BalanceInfo) -> some View {
+        let currency = info.currency
+
+        if store.usage.startedLate(currency: currency) || store.isEnteringOfficialSpent {
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(localized: "usage.info.official.title", defaultValue: "Official monthly spend"))
                     .font(.system(size: 10.5, weight: .semibold))
@@ -967,44 +1011,67 @@ struct AccountSection: View {
                         .foregroundStyle(WhaleTheme.peakAccent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-
-                if let date = store.usage.calibrationDate(currency: info.currency) {
-                    Text(String(format: String(localized: "usage.info.official.calibrated",
-                                              defaultValue: "Calibrated with the website figure from %@."),
-                                PricingFormatter.monthDay(date)))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(WhaleTheme.labelTint)
+            }
+        } else if let date = store.usage.calibrationDate(currency: currency) {
+            statusRow(String(format: String(localized: "usage.info.official.calibrated",
+                                             defaultValue: "Calibrated with the website figure from %@."),
+                              PricingFormatter.monthDay(date))) {
+                linkButton(String(localized: "usage.info.official.recalibrate",
+                                  defaultValue: "Recalibrate")) {
+                    store.beginEditingOfficialSpent()
                 }
             }
+        } else {
+            statusRow(String(localized: "usage.info.official.auto",
+                             defaultValue: "This month is tracked from the start, so no calibration is needed.")) {
+                linkButton(String(localized: "usage.info.official.calibrate",
+                                  defaultValue: "Calibrate…")) {
+                    store.beginEditingOfficialSpent()
+                }
+            }
+        }
+    }
 
-            BalanceCardSeparator()
+    /// 记录充值：检测到余额变多时展开输入框等用户确认（金额按整元预填）；没有待确认的
+    /// 充值时，输入框收起来，只留一个手动记录的入口，供 App 没看到的那笔用。
+    @ViewBuilder
+    private func topUpSection(_ info: DeepSeekBalance.BalanceInfo) -> some View {
+        let currency = info.currency
+        let detected = store.usage.detected[currency]
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "usage.info.topUp.title", defaultValue: "Record a top-up"))
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(WhaleTheme.contentTint)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(String(localized: "usage.info.topUp.title", defaultValue: "Record a top-up"))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(WhaleTheme.contentTint)
 
-                if let detected = store.usage.detected[info.currency] {
-                    HStack(alignment: .top, spacing: 5) {
-                        Image(systemName: "exclamationmark.circle.fill")
+            if let detected {
+                HStack(alignment: .top, spacing: 5) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(WhaleTheme.peakAccent)
+                        .padding(.top, 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(format: String(localized: "usage.info.detected",
+                                                   defaultValue: "The topped-up balance rose %1$@; rounded up to a whole amount, %2$@ is filled in below."),
+                                    info.amount(cents: detected),
+                                    info.amount(cents: UsageLedger.suggestedTopUpAmount(forDetected: detected))))
                             .font(.system(size: 9.5))
-                            .foregroundStyle(WhaleTheme.peakAccent)
-                            .padding(.top, 1)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(format: String(localized: "usage.info.detected",
-                                                       defaultValue: "The balance rose %@; it is filled into the amount below."),
-                                        info.amount(cents: detected)))
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(WhaleTheme.labelTint)
-                                .fixedSize(horizontal: false, vertical: true)
-                            linkButton(String(localized: "usage.info.detected.dismiss",
-                                              defaultValue: "Dismiss")) {
-                                store.dismissDetectedTopUp(currency: info.currency)
-                            }
+                            .foregroundStyle(WhaleTheme.labelTint)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(String(localized: "usage.info.detected.why",
+                                    defaultValue: "Usage between two balance checks makes the rise a little smaller than the real top-up."))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(WhaleTheme.labelTint)
+                            .fixedSize(horizontal: false, vertical: true)
+                        linkButton(String(localized: "usage.info.detected.dismiss",
+                                          defaultValue: "Dismiss")) {
+                            store.dismissDetectedTopUp(currency: info.currency)
                         }
                     }
                 }
+            }
 
+            if detected != nil || store.isEnteringTopUp {
                 usageInfoField(symbol: info.symbol,
                                placeholder: String(localized: "usage.topUp.placeholder", defaultValue: "Amount"),
                                text: $store.topUpDraft,
@@ -1023,56 +1090,47 @@ struct AccountSection: View {
                         .foregroundStyle(WhaleTheme.peakAccent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            } else {
+                linkButton(String(localized: "usage.info.topUp.manual",
+                                  defaultValue: "Record a top-up by hand")) {
+                    store.beginTopUp()
+                }
+            }
 
-                let recorded = store.usage.topUpList(currency: info.currency)
-                if !recorded.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "usage.topUp.recorded", defaultValue: "Recorded this month"))
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(WhaleTheme.labelTint)
-                        ForEach(recorded) { entry in
-                            HStack(spacing: 8) {
-                                Text(verbatim: "\(PricingFormatter.monthDay(entry.date)) · \(info.amount(cents: entry.amount))")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(WhaleTheme.contentTint)
-                                    .monospacedDigit()
-                                Spacer(minLength: 0)
-                                linkButton(String(localized: "usage.topUp.remove", defaultValue: "Remove")) {
-                                    store.removeTopUp(entry.id)
-                                }
+            let recorded = store.usage.topUpList(currency: info.currency)
+            if !recorded.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "usage.topUp.recorded", defaultValue: "Recorded this month"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(WhaleTheme.labelTint)
+                    ForEach(recorded) { entry in
+                        HStack(spacing: 8) {
+                            Text(verbatim: "\(PricingFormatter.monthDay(entry.date)) · \(info.amount(cents: entry.amount))")
+                                .font(.system(size: 10))
+                                .foregroundStyle(WhaleTheme.contentTint)
+                                .monospacedDigit()
+                            Spacer(minLength: 0)
+                            linkButton(String(localized: "usage.topUp.remove", defaultValue: "Remove")) {
+                                store.removeTopUp(entry.id)
                             }
                         }
                     }
                 }
             }
-
-            BalanceCardSeparator()
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "usage.info.why.title", defaultValue: "Why fill it in by hand"))
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(WhaleTheme.contentTint)
-                Text(String(localized: "usage.info.why.body",
-                            defaultValue: "The API returns one balance number — it cannot see individual calls or how much you topped up. Those two have to come from you."))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(WhaleTheme.labelTint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
-        .padding(11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(nsColor: .windowBackgroundColor))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.03))
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.20))
-        )
+    }
+
+    /// 弹层里的一行状态 + 右端的可选操作。
+    private func statusRow<Accessory: View>(_ text: String,
+                                            @ViewBuilder accessory: () -> Accessory) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(text)
+                .font(.system(size: 9.5))
+                .foregroundStyle(WhaleTheme.labelTint)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            accessory()
+        }
     }
 
     /// 弹层里的一个金额输入：币种符号 + 输入框 + 提交按钮。
