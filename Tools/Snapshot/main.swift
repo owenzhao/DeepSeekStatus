@@ -774,6 +774,48 @@ func renderBalanceCards() {
                     .padding(15)
                     .background(Color(nsColor: .windowBackgroundColor)),
                  width: 320, name: "balance-aliyun")
+
+    // LithosAI 的账期月份与本地不同：只在 UTC+8 的 1 月 1 日 00:00–08:00 这种窗口里
+    // 多一个可点击的 UTC 标记，点开是解释；其它时间保持原样。
+    let shanghai = TimeZone(identifier: "Asia/Shanghai")!
+    var utcCalendar = Calendar(identifier: .gregorian)
+    utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    var shanghaiCalendar = Calendar(identifier: .gregorian)
+    shanghaiCalendar.timeZone = shanghai
+    func utcStart(_ month: Int) -> Date {
+        utcCalendar.date(from: DateComponents(year: 2026, month: month, day: 1))!
+    }
+    func shanghaiDate(_ hour: Int) -> Date {
+        shanghaiCalendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: hour))!
+    }
+    let markedBalance = LithosBalance(amount: "$24.94", monthSpendCents: 320,
+                                      monthStart: utcStart(12), monthSpendNote: nil)
+    let alignedBalance = LithosBalance(amount: "$24.94", monthSpendCents: 320,
+                                       monthStart: utcCalendar.date(
+                                           from: DateComponents(year: 2027, month: 1, day: 1))!,
+                                       monthSpendNote: nil)
+    let marked = LithosBalanceStore.preview(enabled: true, state: .loaded(markedBalance))
+    renderHosted(AccountSection(store: .preview(), lithos: marked, aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: shanghaiDate(6)), period: .peak,
+                                localTimeZone: shanghai)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-lithos-month-marked")
+    let aligned = LithosBalanceStore.preview(enabled: true, state: .loaded(alignedBalance))
+    renderHosted(AccountSection(store: .preview(), lithos: aligned, aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: shanghaiDate(12)), period: .peak,
+                                localTimeZone: shanghai)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-lithos-month-normal")
+    let monthInfo = LithosBalanceStore.preview(enabled: true, state: .loaded(markedBalance))
+    monthInfo.isShowingMonthInfo = true
+    renderHosted(AccountSection(store: .preview(), lithos: monthInfo, aliyun: .preview(),
+                                snapshot: PricingSnapshot(now: shanghaiDate(6)), period: .peak,
+                                localTimeZone: shanghai)
+                    .padding(15)
+                    .background(Color(nsColor: .windowBackgroundColor)),
+                 width: 320, name: "balance-lithos-month-info")
 }
 
 // MARK: - 阿里云签名自检
@@ -1066,6 +1108,134 @@ func checkUsage() {
     print(failures == 0 ? "用量账本全部通过 ✅" : "用量账本失败 \(failures) 项 ❌")
 }
 
+// MARK: - LithosAI 账期月份与本地时区的错位
+
+/// 核对标记只在「本地自然月 ≠ UTC 自然月」的窗口里出现，且对任何时区都成立。
+///
+/// 正偏移在本地月初（UTC+8 的 1 日 00:00–08:00、UTC+14 的 1 日 00:00–14:00），负偏移在本地
+/// 月末（UTC−5 的 31 日 19:00–24:00），半点偏移（+5:30 / −3:30）和夏令时（伦敦 7 月的 +1）
+/// 也要按各时区自己的偏移来。另外，账单还没刷新到 UTC 当月时不该标。
+@MainActor
+func checkLithosMonthDivergence() {
+    var failures = 0
+    func expect(_ condition: Bool, _ label: String, _ detail: String = "") {
+        print("\(condition ? "✅" : "❌") \(label)\(detail.isEmpty ? "" : " — \(detail)")")
+        if !condition { failures += 1 }
+    }
+    func tz(_ identifier: String) -> TimeZone { TimeZone(identifier: identifier)! }
+    func localDate(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int,
+                   _ second: Int = 0, in timeZone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(from: DateComponents(year: year, month: month, day: day,
+                                                  hour: hour, minute: minute, second: second))!
+    }
+    let utc = tz("UTC")
+    func utcMonthStart(_ year: Int, _ month: Int) -> Date {
+        localDate(year, month, 1, 0, 0, in: utc)
+    }
+    func makeBalance(month: Date) -> LithosBalance {
+        LithosBalance(amount: "$24.94", monthSpendCents: 320, monthStart: month, monthSpendNote: nil)
+    }
+
+    let shanghai = tz("Asia/Shanghai")
+    let december = utcMonthStart(2026, 12)
+    let january = utcMonthStart(2027, 1)
+
+    // 1. UTC+8：1 月 1 日 00:00–08:00 是错位窗口，卡片显示 UTC 的 12 月账单。
+    let morning = makeBalance(month: december).monthDivergence(
+        at: localDate(2027, 1, 1, 6, 0, in: shanghai), timeZone: shanghai)
+    expect(morning != nil, "UTC+8 1 月 1 日 06:00 有差异")
+    expect(morning?.utcMonthStart == december, "UTC+8 错位时账单月是 12 月（UTC）")
+    expect(morning?.localMonthStart == localDate(2027, 1, 1, 0, 0, in: shanghai),
+           "UTC+8 本地月份是 1 月")
+    expect(morning?.endsAt == localDate(2027, 1, 1, 8, 0, in: shanghai),
+           "UTC+8 到本地 1 月 1 日 08:00 对齐")
+    expect(makeBalance(month: december).monthDivergence(
+        at: localDate(2027, 1, 1, 7, 59, 59, in: shanghai), timeZone: shanghai) != nil,
+           "UTC+8 07:59:59 仍在窗口里")
+    expect(makeBalance(month: january).monthDivergence(
+        at: localDate(2027, 1, 1, 8, 0, in: shanghai), timeZone: shanghai) == nil,
+           "UTC+8 08:00 整（UTC 进入 1 月）标记消失")
+    expect(makeBalance(month: december).monthDivergence(
+        at: localDate(2026, 12, 31, 23, 59, in: shanghai), timeZone: shanghai) == nil,
+           "UTC+8 跨月前一天 23:59 没有差异")
+    expect(makeBalance(month: january).monthDivergence(
+        at: localDate(2027, 1, 2, 12, 0, in: shanghai), timeZone: shanghai) == nil,
+           "UTC+8 月中 12:00 没有差异")
+
+    // 2. 负偏移：UTC−5 的 12 月 31 日 19:00（UTC 已是 1 月 1 日）到本地午夜。
+    let newYork = tz("America/New_York")
+    let nyEvening = localDate(2026, 12, 31, 20, 0, in: newYork)
+    let ny = makeBalance(month: january).monthDivergence(at: nyEvening, timeZone: newYork)
+    expect(ny != nil, "UTC−5 12 月 31 日 20:00 有差异")
+    expect(ny?.utcMonthStart == january, "UTC−5 错位时账单月已经是 1 月（UTC）")
+    expect(ny?.localMonthStart == localDate(2026, 12, 1, 0, 0, in: newYork),
+           "UTC−5 本地月份还是 12 月")
+    expect(ny?.endsAt == localDate(2027, 1, 1, 0, 0, in: newYork),
+           "UTC−5 到本地 1 月 1 日 00:00 对齐")
+    expect(makeBalance(month: utcMonthStart(2026, 12)).monthDivergence(
+        at: localDate(2026, 12, 31, 18, 59, in: newYork), timeZone: newYork) == nil,
+           "UTC−5 本地 12 月 31 日 18:59（UTC 仍为 12 月）没有差异")
+    expect(makeBalance(month: utcMonthStart(2026, 12)).monthDivergence(
+        at: localDate(2026, 12, 31, 20, 0, in: newYork), timeZone: newYork) == nil,
+           "UTC−5 账单还是 12 月（还没刷新）时不标")
+    expect(makeBalance(month: january).monthDivergence(
+        at: localDate(2027, 1, 1, 0, 0, in: newYork), timeZone: newYork) == nil,
+           "UTC−5 到本地 1 月 1 日 00:00 标记消失")
+
+    // 3. 半点、+14、−3:30、夏令时：偏移不同，窗口和结束时刻都跟着各自时区走。
+    let kolkata = tz("Asia/Kolkata")
+    let kolkataMorning = makeBalance(month: december).monthDivergence(
+        at: localDate(2027, 1, 1, 3, 0, in: kolkata), timeZone: kolkata)
+    expect(kolkataMorning?.endsAt == localDate(2027, 1, 1, 5, 30, in: kolkata),
+           "UTC+5:30 到本地 05:30 对齐")
+    expect(makeBalance(month: january).monthDivergence(
+        at: localDate(2027, 1, 1, 5, 30, in: kolkata), timeZone: kolkata) == nil,
+           "UTC+5:30 05:30 整标记消失")
+
+    let kiritimati = tz("Pacific/Kiritimati")
+    let kiritimatiMorning = makeBalance(month: december).monthDivergence(
+        at: localDate(2027, 1, 1, 10, 0, in: kiritimati), timeZone: kiritimati)
+    expect(kiritimatiMorning?.endsAt == localDate(2027, 1, 1, 14, 0, in: kiritimati),
+           "UTC+14 到本地 14:00 对齐")
+
+    let stJohns = tz("America/St_Johns")
+    let stJohnsEvening = makeBalance(month: january).monthDivergence(
+        at: localDate(2026, 12, 31, 21, 0, in: stJohns), timeZone: stJohns)
+    expect(stJohnsEvening?.endsAt == localDate(2027, 1, 1, 0, 0, in: stJohns),
+           "UTC−3:30 到本地 1 月 1 日 00:00 对齐")
+
+    let london = tz("Europe/London")
+    let summer = makeBalance(month: utcMonthStart(2027, 6)).monthDivergence(
+        at: localDate(2027, 7, 1, 0, 30, in: london), timeZone: london)
+    expect(summer?.endsAt == localDate(2027, 7, 1, 1, 0, in: london),
+           "夏令时 UTC+1 的伦敦在 7 月 1 日 01:00 对齐")
+    expect(summer?.utcMonthStart == utcMonthStart(2027, 6),
+           "夏令时下账单月仍是 UTC 的 6 月")
+    expect(makeBalance(month: utcMonthStart(2027, 6)).monthDivergence(
+        at: localDate(2027, 7, 1, 0, 59, 59, in: london), timeZone: london) != nil,
+           "伦敦 7 月 1 日 00:59:59 仍在窗口里")
+    expect(makeBalance(month: utcMonthStart(2027, 7)).monthDivergence(
+        at: localDate(2027, 7, 1, 1, 0, in: london), timeZone: london) == nil,
+           "伦敦 7 月 1 日 01:00 之后没有差异")
+
+    // 4. 与 UTC 同步的时区（UTC、冬季的伦敦）永远不标。
+    expect(makeBalance(month: january).monthDivergence(
+        at: localDate(2027, 1, 1, 0, 30, in: utc), timeZone: utc) == nil,
+           "UTC 本地没有差异")
+    expect(makeBalance(month: january).monthDivergence(
+        at: localDate(2027, 1, 1, 0, 30, in: london), timeZone: london) == nil,
+           "冬季伦敦与 UTC 同步，没有差异")
+
+    // 5. 卡片显示的还是旧月（账单没刷新）时，即使在窗口里也不标。
+    expect(makeBalance(month: utcMonthStart(2026, 11)).monthDivergence(
+        at: localDate(2027, 1, 1, 6, 0, in: shanghai), timeZone: shanghai) == nil,
+           "UTC+8 在窗口里但账单月落后（11 月）时不标")
+
+    print(failures == 0 ? "LithosAI 账期月份错位全部通过 ✅" : "LithosAI 账期月份错位失败 \(failures) 项 ❌")
+}
+
 // MARK: - 入口
 
 MainActor.assumeIsolated {
@@ -1088,6 +1258,8 @@ MainActor.assumeIsolated {
         checkAliyunMonthSpend()
     case "usage":
         checkUsage()
+    case "lithos":
+        checkLithosMonthDivergence()
     default:
         renderPreviewSet()
     }

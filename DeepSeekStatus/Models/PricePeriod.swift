@@ -288,6 +288,18 @@ enum PricingFormatter {
         return formatter.string(from: date)
     }
 
+    /// 和上面一样，但日期按调用方给的时区渲染（用户本地时区的月份说明）。
+    private static func string(from date: Date, template: String, timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let formatter = DateFormatter()
+        formatter.locale = displayLocale
+        formatter.calendar = calendar
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date)
+    }
+
     /// 北京时间「HH:mm」。
     ///
     /// 刻意固定为 24 小时制：界面里所有时段（09:00、14:00 …）都按 24 小时表达，
@@ -314,6 +326,16 @@ enum PricingFormatter {
     /// 只有月份，例如 “September” / “9月”。用在「9月消费」这种地方。
     static func month(_ date: Date) -> String {
         string(from: date, template: "MMMM")
+    }
+
+    /// 指定时区里的月份名，例如 “September” / “9月”。LithosAI 的月份说明要按用户本地时区、UTC 各写一次。
+    static func month(_ date: Date, in timeZone: TimeZone) -> String {
+        string(from: date, template: "MMMM", timeZone: timeZone)
+    }
+
+    /// 指定时区里的「月、日、时间」，例如 “Jan 1 at 8:00 AM” / 「1月1日 08:00」。
+    static func monthDayTime(_ date: Date, in timeZone: TimeZone) -> String {
+        string(from: date, template: "MMMdHHmm", timeZone: timeZone)
     }
 
     /// 月 + 日，例如 “Sep 14” / 「9月14日」。

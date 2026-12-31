@@ -29,6 +29,49 @@ struct LithosBalance: Equatable, Sendable {
     }
 }
 
+/// 用户本地月份与 LithosAI 的 UTC 账期月份错开的窗口。
+///
+/// 只在两边的自然月不同时才存在：正偏移的时区在本地月初（例如 UTC+8 的 1 日 00:00–08:00），
+/// 负偏移的时区在本地月末（例如 UTC−5 的上月最后一天 19:00–24:00）。偏移和夏令时都由日历
+/// 算出来，不写死任何时区。
+struct LithosMonthDivergence: Equatable {
+    /// 用户时区里这个月的月初。
+    let localMonthStart: Date
+    /// UTC 这个月的月初，也是 LithosAI 账单按 UTC 归入的月份。
+    let utcMonthStart: Date
+    /// 两边重新进入同一个月（用户本地时间）的时刻。
+    let endsAt: Date
+    /// 用户所在的时区。
+    let timeZone: TimeZone
+}
+
+extension LithosBalance {
+    /// 这张卡的账单月份和用户此刻的本地月份对不上时返回差异信息，否则返回 nil。
+    ///
+    /// 只有两个条件都满足才标：用户时区与 UTC 此刻处在不同的自然月，而且卡片显示的账期
+    /// 就是这个 UTC 月。后者排除「刚跨月、账单还没回来」的那几分钟——那时卡片显示的还是
+    /// 本地看来也同属一个月的旧数据，不该解释成月份不同。
+    func monthDivergence(at date: Date, timeZone: TimeZone) -> LithosMonthDivergence? {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = timeZone
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+
+        let localNow = local.dateComponents([.year, .month], from: date)
+        let utcNow = utc.dateComponents([.year, .month], from: date)
+        guard localNow != utcNow else { return nil }
+        guard utc.dateComponents([.year, .month], from: monthStart) == utcNow else { return nil }
+        guard let localStart = local.date(from: localNow),
+              let utcStart = utc.date(from: utcNow),
+              let nextLocal = local.date(byAdding: .month, value: 1, to: localStart),
+              let nextUTC = utc.date(byAdding: .month, value: 1, to: utcStart) else { return nil }
+        return LithosMonthDivergence(localMonthStart: localStart,
+                                     utcMonthStart: utcStart,
+                                     endsAt: min(nextLocal, nextUTC),
+                                     timeZone: timeZone)
+    }
+}
+
 /// LithosAI 控制台余额。登录状态只保存在 WebKit 的默认网站数据存储中。
 @MainActor
 final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate, NSWindowDelegate, URLSessionTaskDelegate {
@@ -49,6 +92,8 @@ final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate
     @Published private(set) var lastRefreshed: Date?
     @Published private(set) var hasSession = false
     @Published private(set) var isSigningOut = false
+    /// 是否展开「为什么账单月份和本地不同」的说明弹层。
+    @Published var isShowingMonthInfo = false
 
     private var loginWindow: NSWindow?
     private var loginWebView: WKWebView?
@@ -98,12 +143,17 @@ final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate
         } else {
             requestID += 1
             isRefreshing = false
+            closeMonthInfo()
             // 关掉开关不清网站数据、也不清 `hasSession`：登录状态是用户自己的，关掉只是
             // 不再显示这一块，再次打开就能接着用，不必重新登录。
             if case .loaded = state {} else { state = .signedOut }
             loginWindow?.close()
         }
     }
+
+    /// 展开 / 收起「为什么账单月份和本地不同」的说明弹层。
+    func showMonthInfo() { isShowingMonthInfo = true }
+    func closeMonthInfo() { isShowingMonthInfo = false }
 
     /// 只在内存里判断 WebKit 是否还留着 LithosAI 控制台的会话 Cookie，不联网。
     /// 关掉开关、再打开时用它接上原来的登录状态，避免短暂闪一下「Sign in」。
@@ -191,6 +241,7 @@ final class LithosBalanceStore: NSObject, ObservableObject, WKNavigationDelegate
         lastRefreshed = nil
         hasSession = false
         state = .signedOut
+        closeMonthInfo()
         loginWindow?.close()
         Task {
             let websiteData = WKWebsiteDataStore.default()

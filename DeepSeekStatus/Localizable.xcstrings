@@ -1493,6 +1493,74 @@
         }
       }
     },
+    "lithos.balance.monthBadge" : {
+      "comment" : "LithosAI card: badge next to the monthly spend while the UTC month differs from the user's local month. Clicking it explains the difference.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UTC"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UTC"
+          }
+        }
+      }
+    },
+    "lithos.balance.monthBadge.help" : {
+      "comment" : "LithosAI card: tooltip and accessibility label of the UTC badge next to the monthly spend.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Billed by UTC month. Click to see why it differs from your local month."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按 UTC 月份出账。点击查看它为什么和本地月份不同。"
+          }
+        }
+      }
+    },
+    "lithos.balance.monthInfo.body" : {
+      "comment" : "LithosAI card: explanation shown when the UTC badge is clicked. %1$@ is the month name in UTC, %2$@ the user's time-zone abbreviation (e.g. GMT+8), %3$@ the month name in the user's time zone, %4$@ the local date and time when the two calendars line up again.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LithosAI groups billed spend by the UTC day each request was served, so this card follows the UTC calendar month. Right now UTC is in %1$@ while your time zone (%2$@) is in %3$@, so this figure is the billed spend for %1$@. Local time when they line up again: %4$@. After that, this mark disappears."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LithosAI 的账单按请求发生当天的 UTC 日期汇总，所以这张卡按 UTC 自然月计算。此刻 UTC 是%1$@，你所在的时区（%2$@）是%3$@，所以这个数字是%1$@的已出账消费。两边再次对齐的本地时间是 %4$@，之后这个标记就会消失。"
+          }
+        }
+      }
+    },
+    "lithos.balance.monthInfo.title" : {
+      "comment" : "LithosAI card: title of the explanation shown when the UTC badge is clicked.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Why is the month different?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为什么月份不一样？"
+          }
+        }
+      }
+    },
     "lithos.balance.refresh" : {
       "extractionState" : "stale",
       "localizations" : {

@@ -34,6 +34,9 @@ struct AccountSection: View {
     /// 离屏快照用：指定哪个 LithosAI 模型要冒悬停泡泡，界面上永远是 `nil`。
     var hoveredRate: String?
 
+    /// 判断账期月份和本地月份是否错开时用的时区；离屏快照可以指定一个固定时区。
+    var localTimeZone: TimeZone = .autoupdatingCurrent
+
     /// 刷新时间的格式化：跟随界面语言，用本地时区（这是用户自己的操作时刻）。
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -46,9 +49,15 @@ struct AccountSection: View {
     var body: some View {
         cards
             .overlay {
-                if store.isShowingUsageInfo, let info = usageInfoBalanceInfo {
+                if lithos.isShowingMonthInfo, let divergence = lithosMonthDivergence {
+                    lithosMonthOverlay(divergence)
+                } else if store.isShowingUsageInfo, let info = usageInfoBalanceInfo {
                     usageInfoOverlay(info)
                 }
+            }
+            .onChange(of: lithosMonthDivergence) { _, newValue in
+                // 过了错位时段（或在错位时段里卡片还没换成 UTC 当月账单）就不再留着弹层。
+                if newValue == nil { lithos.closeMonthInfo() }
             }
     }
 
@@ -57,6 +66,15 @@ struct AccountSection: View {
         guard let currency = store.usageInfoCurrency,
               case .loaded(let balance) = store.state else { return nil }
         return balance.balanceInfos.first { $0.currency == currency }
+    }
+
+    /// LithosAI 卡片此刻显示的账期月份与用户本地月份不同时返回差异信息。
+    /// 卡片开着、余额已加载时才可能标：标记只跟着实际显示的账单出现。
+    private var lithosMonthDivergence: LithosMonthDivergence? {
+        // 只有真的显示了本月消费的数字才标；读不到（—）时不标，也不留说明弹层。
+        guard lithos.enabled, case .loaded(let balance) = lithos.state,
+              balance.monthSpendCents != nil else { return nil }
+        return balance.monthDivergence(at: snapshot.now, timeZone: localTimeZone)
     }
 
     private var cards: some View {
@@ -410,7 +428,9 @@ struct AccountSection: View {
                                   spendHelp: String(localized: "lithos.balance.spendHelp",
                                                     defaultValue: "Billed spend this month, grouped by the UTC day each request was served. Recent calls appear once they are billed."),
                                   note: lithosSpendNote(balance)) {
-                    EmptyView()
+                    if lithosMonthDivergence != nil {
+                        lithosMonthBadge
+                    }
                 }
 
             case .failed(let message):
@@ -428,6 +448,91 @@ struct AccountSection: View {
         return String(format: String(localized: "lithos.balance.spendUnavailable",
                                      defaultValue: "Couldn’t read this month’s spend: %@"),
                       note)
+    }
+
+    /// 账单月份和本地月份对不上时，「本月消费」旁边的 UTC 标记；点击展开说明。
+    private var lithosMonthBadge: some View {
+        Button { lithos.showMonthInfo() } label: {
+            Text(String(localized: "lithos.balance.monthBadge", defaultValue: "UTC"))
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(WhaleTheme.brandBlue)
+                .fixedSize()
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(WhaleTheme.brandBlue.opacity(0.14))
+                )
+                // 和 DeepSeek 的信息按钮一样给一个稳定的命中区：文字本身太小，不好点。
+                .frame(minWidth: 26, minHeight: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "lithos.balance.monthBadge.help",
+                     defaultValue: "Billed by UTC month. Click to see why it differs from your local month."))
+        .accessibilityLabel(Text(String(localized: "lithos.balance.monthBadge.help",
+                                        defaultValue: "Billed by UTC month. Click to see why it differs from your local month.")))
+    }
+
+    /// 说明弹层：为什么卡片的月份和本地月份不同、到什么时候对齐。
+    private func lithosMonthOverlay(_ divergence: LithosMonthDivergence) -> some View {
+        ZStack {
+            Color.black.opacity(0.10)
+                .contentShape(Rectangle())
+                .onTapGesture { lithos.closeMonthInfo() }
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    Text(String(localized: "lithos.balance.monthInfo.title",
+                                defaultValue: "Why is the month different?"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(WhaleTheme.contentTint)
+                    Spacer(minLength: 0)
+                    Button { lithos.closeMonthInfo() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(WhaleTheme.labelTint)
+                            .frame(width: 14, height: 14)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "usage.info.close", defaultValue: "Close"))
+                    .accessibilityLabel(Text(String(localized: "usage.info.close", defaultValue: "Close")))
+                }
+
+                Text(lithosMonthExplanation(divergence))
+                    .font(.system(size: 10))
+                    .foregroundStyle(WhaleTheme.labelTint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.primary.opacity(0.03))
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.20))
+            )
+            .padding(.horizontal, 8)
+        }
+    }
+
+    /// 说明正文：UTC 是几月、用户本地是几月、为什么这个数字算 UTC 月、几时对齐。
+    private func lithosMonthExplanation(_ divergence: LithosMonthDivergence) -> String {
+        let utc = TimeZone(secondsFromGMT: 0) ?? .gmt
+        let utcMonth = PricingFormatter.month(divergence.utcMonthStart, in: utc)
+        let localMonth = PricingFormatter.month(divergence.localMonthStart, in: divergence.timeZone)
+        let zone = divergence.timeZone.abbreviation(for: snapshot.now)
+            ?? divergence.timeZone.identifier
+        let rejoin = PricingFormatter.monthDayTime(divergence.endsAt, in: divergence.timeZone)
+        return String(format: String(localized: "lithos.balance.monthInfo.body",
+                                     defaultValue: "LithosAI groups billed spend by the UTC day each request was served, so this card follows the UTC calendar month. Right now UTC is in %1$@ while your time zone (%2$@) is in %3$@, so this figure is the billed spend for %1$@. Local time when they line up again: %4$@. After that, this mark disappears."),
+                      utcMonth, zone, localMonth, rejoin)
     }
 
     // MARK: - 阿里云卡片

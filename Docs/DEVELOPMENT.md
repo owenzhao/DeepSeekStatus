@@ -401,6 +401,24 @@ estimate — and share the `usage.spent` key. Their tooltips
 is billed rather than live, which is why neither card needs the DeepSeek info button. Nothing is
 persisted: the number is refetched with the balance every five minutes.
 
+**LithosAI's billing month can differ from the user's month.** Its UTC calendar month only lines up
+with the user's local month for part of the month: positive offsets differ around the local start of
+the month (UTC+8: 1st, 00:00–08:00), negative offsets around the end (UTC−5: last day,
+19:00–24:00), and half-hour offsets and DST follow the same calendar arithmetic — nothing is fixed
+to Beijing time. `LithosBalance.monthDivergence(at:timeZone:)` returns a `LithosMonthDivergence`
+only while the user's current month and UTC's current month differ **and** the card's stored
+`monthStart` is still that UTC month. The second condition keeps a card that is a few minutes behind
+its five-minute refresh from being labelled as a time-zone difference when it is still showing the
+old (locally matching) data. While a divergence exists, `AccountSection` draws a small clickable
+**UTC** badge next to the LithosAI spend (`lithos.balance.monthBadge`); clicking it opens the
+overlay driven by `LithosBalanceStore.isShowingMonthInfo`. The overlay explains the UTC-day grouping
+and names the local date and time at which both calendars enter the same month
+(`lithos.balance.monthInfo.*`, month names formatted in the UTC and local zones respectively). The
+`AccountSection.localTimeZone` parameter defaults to `TimeZone.autoupdatingCurrent` and exists so the
+offscreen snapshots and the self-check can pin a zone. Closing the panel or turning the switch off
+clears `isShowingMonthInfo`, just as it clears the DeepSeek usage overlay. Outside the window — and
+whenever the spend row is not loaded — the card renders exactly as before.
+
 `AccountSection.spendSummary` adds the three figures up **per currency** (CNY first, then USD, no
 exchange rate) and `spendTotalRow` draws the last row when at least two providers have a number, or
 when a provider that should have one is missing — with one provider and nothing missing the "total"
@@ -485,6 +503,7 @@ Renders the real SwiftUI views with `ImageRenderer`; no window, no screen record
 ./Tools/render-preview.sh rates        # provider price sheet self-check (fixed tiers stay fixed)
 ./Tools/render-preview.sh usage        # monthly spend ledger self-check
 ./Tools/render-preview.sh aliyun       # Alibaba Cloud RPC signature + coupon summary + month spend self-check
+./Tools/render-preview.sh lithos       # LithosAI UTC billing-month vs local-month divergence self-check
 ./Tools/render-preview.sh candidates   # menu bar color candidate sheet
 ```
 
@@ -629,6 +648,16 @@ offscreen render:
 - Rows the bubble covers are hidden (opacity 0, layout untouched) while it is up, together with the two
   footnote lines. Otherwise the bubble's bottom edge slices whichever row it lands on and the half
   glyphs below it read as text bleeding through.
+
+`./Tools/render-preview.sh lithos` pins the UTC billing-month marker to real calendar arithmetic:
+UTC+8 only marks 1 January 00:00–08:00 (gone at exactly 08:00), UTC−5 marks 31 December
+19:00–24:00 (gone at local midnight), UTC+5:30 / UTC+14 / UTC−3:30 end at 05:30 / 14:00 / midnight
+local, London's July DST window ends at 01:00, UTC and winter London never mark, and a card whose
+`monthStart` is not the current UTC month (a refresh still in flight) is not marked. The `balance`
+mode renders `balance-lithos-month-marked.png`, `balance-lithos-month-normal.png` and
+`balance-lithos-month-info.png` for visual review of the badge and the click explanation. Its
+default `Date()` cases keep their spend `monthStart` away from the UTC month start so the generic
+previews stay in the unmarked state.
 
 `./Tools/render-preview.sh rates` guards the price sheet: every LithosAI tier of every model on sale
 must read the same in both periods and fold back to its published output price ÷ $1.20, never get a
